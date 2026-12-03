@@ -1,0 +1,12 @@
+I1_20_positions          CAGR   5.47%  maxDD  -40.4%  calls 3348  avg positions 19.6 [308s]
+I2_30_positions          CAGR   5.26%  maxDD  -35.2%  calls 4883  avg positions 29.0 [330s]
+I3_no_oversold           CAGR   9.08%  maxDD  -44.4%  calls 1873  avg positions 10.0 [227s]
+I4_one_month             CAGR   9.79%  maxDD  -37.8%  calls 1003  avg positions 9.9 [202s]
+I5_top_quartile_iv       CAGR   6.82%  maxDD  -36.7%  calls 1721  avg positions 9.5 [210s]
+I6_spx_200d_filter       CAGR   4.24%  maxDD  -31.6%  calls 1484  avg positions 8.5 [194s]
+C1_combined_20           CAGR   3.13%  maxDD  -39.4%  calls 1716  avg positions 16.9 [255s]
+C2_combined_30           CAGR   5.30%  maxDD  -29.4%  calls 2519  avg positions 24.7 [312s]
+C1_placebo_00            CAGR   4.67%  maxDD  -21.6%  calls 1758  avg positions 17.3 [219s]
+C1_placebo_01            CAGR   3.67%  maxDD  -30.2%  calls 1760  avg positions 17.3 [218s]
+C1_placebo_02            CAGR   5.85%  maxDD  -18.2%  calls 1753  avg positions 17.3 [225s]
+total done

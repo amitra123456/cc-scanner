@@ -89,3 +89,32 @@ Each is run once, on the same data.
 - Results at 2× option costs (fill at the bid).
 
 **Pass mark:** the base strategy beats SPY total return over the full period, and has alpha t > 2 against SPY.
+
+---
+
+## Round 2: improvements (written 2026-12-03, before running)
+
+**Caveat.** These ideas came from looking at the round-1 results over the same Feb 2019 – Dec 2026 period. Their results will therefore be optimistic, and no untouched multi-stock option history exists. The only truly clean test is paper trading forward.
+
+**Unchanged from base:** everything not listed below.
+
+**Capital** = $100,000 × the number of positions, so each position stays about $100k and contract rounding matches the base run.
+
+| Run | Change from base | Reason |
+|---|---|---|
+| I1 | 20 positions | Spread the crash risk |
+| I2 | 30 positions | Spread the crash risk further |
+| I3 | No oversold filter (= round-1 V6) | Buying dips hurt in round 1 |
+| I4 | ~1-month calls: listed expiry nearest 28 days, within 21–35 (= round-1 V8) | Beat 2-week calls in round 1 |
+| I5 | Only stocks whose at-the-money IV is in the top quarter of that day's S&P 500 members with quotes; still ranked by IV ÷ VIX | Highest-IV positions did best in round 1 |
+| I6 | No new positions while the S&P 500's previous close is below its 200-day average. Existing positions keep selling calls. | Avoid buying into crashes |
+| **C1** | **I1 + I3 + I4 + I5 + I6** (20 positions) | All of the above |
+| C2 | I2 + I3 + I4 + I5 + I6 (30 positions) | All of the above, more spread |
+| Placebo for C1 | C1's rules (20 positions, 1-month calls, the I6 market filter), but stocks picked at random from members passing the earnings and liquidity checks. 10 random seeds. | Tests whether the high-IV selection adds value |
+
+**Pass mark for adopting C1 or C2:** all three must hold.
+1. CAGR above **both** SPY and the same-beta SPY + T-bill mix over the full period.
+2. Alpha t > 2 against SPY.
+3. Ahead of the same-beta mix in both halves: Feb 2019–Dec 2022 and Jan 2023–Dec 2026.
+
+Otherwise the improvements are reported as not good enough.

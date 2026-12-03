@@ -129,3 +129,63 @@ Each must be written down before it is run.
 - **Stop new entries** when the S&P 500 is below its 200-day average.
 
 To be worth adopting, a version has to beat the same-exposure SPY + T-bill mix, not just the base strategy.
+
+---
+
+# Round 2: the five improvements (2026-12-03)
+
+The rules were written down before running (`BACKTEST_RULES.md`, round 2).
+- **Code:** `scripts/09_run_round2.py`, `10_analyze_round2.py`.
+- **Results:** `results/bt_round2.csv`.
+- **Capital:** $100k per position, so 10 positions = $1M and 20 = $2M.
+
+## Verdict
+
+**None of the improvements works, alone or combined. Every version trails both SPY and the same-exposure SPY + T-bill mix.**
+- **The combined versions did worst.** C1 (20 positions, all five changes) returned **3.1% a year**, and C2 (30 positions) **5.3%**, against 7.2% for the base, 15.4% for SPY and 8.8–9.7% for their same-exposure mixes. Both fail the pass mark.
+- **Stock selection didn't help.** C1 beat only 2 of 10 runs that picked stocks at random under the same rules (median 4.1%).
+
+These ideas were chosen after seeing round-1 results on the same years, so these numbers lean optimistic. They still failed.
+
+## Results, Feb 2019 – Dec 2026
+
+| Run | CAGR | Max DD | Beta | Alpha t | Same-beta mix | vs mix | vs mix 2019–22 | vs mix 2023–26 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Base (10 positions, blog rules) | 7.2% | −46.7% | 0.67 | −0.65 | 11.6% | −4.3 | −3.5 | −4.6 |
+| I1: 20 positions | 5.5% | −40.4% | 0.60 | −1.15 | 10.7% | −5.2 | −5.2 | −5.0 |
+| I2: 30 positions | 5.3% | −35.2% | 0.54 | −1.27 | 9.9% | −4.6 | −4.0 | −5.1 |
+| I3: no oversold filter | 9.1% | −44.4% | 0.75 | −0.42 | 12.5% | −3.4 | −3.1 | −4.0 |
+| I4: ~1-month calls | 9.8% | −37.8% | 0.68 | −0.31 | 11.7% | −1.9 | −5.0 | **+1.3** |
+| I5: top-quarter implied vol only | 6.8% | −36.7% | 0.64 | −0.83 | 11.1% | −4.3 | −0.8 | −8.3 |
+| I6: no entries below the S&P 200-day average | 4.2% | −31.6% | 0.40 | −0.81 | 8.1% | −3.9 | −3.0 | −5.9 |
+| **C1: I1+I3+I4+I5+I6 (20 positions)** | **3.1%** | −39.4% | 0.52 | −1.32 | 9.7% | **−6.6** | −9.4 | −4.7 |
+| **C2: same with 30 positions** | **5.3%** | −29.4% | 0.45 | −0.90 | 8.8% | **−3.5** | −3.7 | −5.2 |
+| C1 rules with random picks (median of 10) | 4.1% | −20.9% | 0.35 | −1.19 | 7.5% | −3.4 | −2.3 | −4.1 |
+| SPY total return | 15.4% | −33.7% | 1.00 | | | | | |
+
+"vs mix" columns are percentage points per year. The same-beta mix is SPY + T-bills at each run's own beta. Random-pick runs ranged from 2.6% to 5.8%.
+
+**Pass mark:** beat SPY and the same-beta mix, alpha t > 2, ahead of the mix in both halves.
+
+| | vs SPY | vs mix | Alpha t | Verdict |
+|---|---:|---:|---:|---|
+| C1 | −12.3 | −6.6 | −1.32 | FAIL |
+| C2 | −10.1 | −3.5 | −0.90 | FAIL |
+
+## What each change did
+
+- **More positions (20, 30):** shallower drawdowns (−40% and −35%, against −47%) but lower returns. The extra slots go to lower-ranked, lower-volatility stocks whose premium doesn't cover what they give up.
+- **No oversold filter:** +1.9 points over the base, but still 3.4 points behind its same-exposure mix.
+- **1-month calls:** the best single change (9.8%). It was ahead of its mix in 2023–26 (+1.3) but 5.0 points behind in 2019–22, so it isn't consistent.
+- **Top-quarter implied vol only:** worse than the base (6.8%). In round 1, the highest-volatility trades looked best when compared within the strategy's own picks, but restricting entries to them didn't help. The finding didn't hold up as a rule.
+- **S&P 500 200-day entry stop:** cut the drawdown to −31.6%, mostly by holding fewer stocks (beta 0.40), and returns fell to 4.2%.
+- **Combining them made things worse.** Each change cuts market exposure or premium in its own way, and together they left a strategy with little upside and still sizable drawdowns.
+
+## Overall conclusion
+
+Across 9 round-1 versions, 8 round-2 versions and 30 random-pick runs, all on real option quotes:
+- **No version of this covered-call method beat the S&P 500 or a same-exposure SPY + T-bill mix.**
+- **What the method reliably does** is give up upside in rising markets and help in bear years such as 2022.
+- **What it does not do** is add return beyond holding less stock.
+
+The CBOE buy-write and put-write indexes (7.8% and 9.3%) landed in the same range with less work.

@@ -46,6 +46,7 @@ class Data:
     def __init__(self, start="2019-02-01", end="2026-12-01"):
         g = pd.read_csv(P / "data" / "meter" / "_GSPC.csv", parse_dates=["Date"]).set_index("Date").close
         self.days = g.loc[start:end].index
+        self.spx_ok = (g.shift(1) > g.rolling(200).mean().shift(1)).reindex(self.days).fillna(True)
         vix = pd.read_csv(AMZN_D / "_VIX_long.csv", parse_dates=["date"]).set_index("date").close
         irx = pd.read_csv(AMZN_D / "_IRX_long.csv", parse_dates=["date"]).set_index("date").close / 100
         self.vix = vix.reindex(self.days).ffill(); self.irx = irx.reindex(self.days).ffill().fillna(0)
@@ -125,6 +126,8 @@ class Cfg:
     max_spread: float = 0.10
     random_pick: bool = False
     seed: int = 0
+    iv_quantile_min: float = None          # only stocks with ATM IV >= this cross-sectional quantile of members that day
+    spx_200_filter: bool = False           # no new entries while the S&P 500's previous close is below its 200-day average
 
 
 BAND_M = {"Very Bearish": -0.09, "Bearish": -0.055, "Slightly Bearish": -0.035, "Neutral": -0.005,
@@ -286,6 +289,8 @@ def run(cfg: Cfg, data: Data, log_every=0):
                 p["need_call"] = False
             # new entries
             free = cfg.max_pos - len(pos)
+            if cfg.spx_200_filter and not bool(data.spx_ok.get(t, True)):
+                free = 0
             if free > 0:
                 syms = [s for s in groups if s in members and s not in pos and s in data.close.columns]
                 if syms:
@@ -303,9 +308,10 @@ def run(cfg: Cfg, data: Data, log_every=0):
                     cands = list(ok[ok].index)
                     vix = float(data.vix.shift(1).get(t, np.nan)) / 100
                     # rank by at-the-money IV of the nearest 10-35 day expiry (or random)
-                    sub = ch[csym.isin(cands).values].copy()
+                    pool = syms if cfg.iv_quantile_min is not None else cands
+                    sub = ch[csym.isin(pool).values].copy()
                     if len(sub):
-                        sub["csym"] = csym[csym.isin(cands)].values
+                        sub["csym"] = csym[csym.isin(pool)].values
                         sub["dte"] = (sub.expiration - t).dt.days
                         sub = sub[(sub.dte >= 10) & (sub.dte <= 35)]
                         if len(sub):
@@ -317,6 +323,9 @@ def run(cfg: Cfg, data: Data, log_every=0):
                             atm = pd.Series(dtype=float)
                     else:
                         atm = pd.Series(dtype=float)
+                    if cfg.iv_quantile_min is not None and len(atm):
+                        thr = atm.quantile(cfg.iv_quantile_min)
+                        atm = atm[(atm >= thr) & atm.index.isin(cands)]
                     if cfg.random_pick:
                         order = list(atm.index); rng.shuffle(order)
                     else:
