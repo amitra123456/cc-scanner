@@ -164,6 +164,8 @@ def pick_call(rows, S, t, m, cfg):
     dist = (q.strike - target).abs()
     best = dist.min()
     cand = q[dist <= best + 1e-9].sort_values("strike")
+    if cand.empty:                                     # e.g. missing price -> no comparable strike
+        return None
     r = cand.iloc[0]                                   # tie -> lower strike
     mid = 0.5 * (r.bid + r.ask)
     if mid <= 0 or (r.ask - r.bid) / mid > cfg.max_spread:
