@@ -1,0 +1,7 @@
+data/
+*.parquet
+*.pkl
+*.xls
+*.xlsx
+__pycache__/
+.env
