@@ -15,7 +15,13 @@ A rebuild of the covered-call method described on the Covered Calls Advisor blog
 | `scripts/01_meter_data.py` | Downloads the meter's free data: Fed SLOOS, BLS, OECD, BEA (via DBnomics), Yahoo, Shiller |
 | `scripts/02_meter.py` | Computes the meter, using only data public at each date, and checks it against the blog's published readings |
 | `scripts/03_meter_chart.py` | The comparison chart |
-| `BACKTEST_RULES.md` and later scripts | The multi-stock backtest (in progress) |
+| `BACKTEST_RULES.md` | The backtest rules, written down before running |
+| `BACKTEST_REPORT.md` | Results: S&P 500 buy-writes on real quotes, Feb 2019 to Dec 2026, against SPY, a same-beta mix, BXM, PUT and random-pick placebos |
+| `scripts/04_extract_chains.py` | Extracts call quotes for all symbols from the local DoltHub clone |
+| `scripts/05_prices_earnings.py` | Point-in-time S&P 500 membership, Yahoo prices, dividends and earnings dates |
+| `scripts/cc_engine.py` | The portfolio backtest engine (10 positions, meter-based strikes, dividends, early assignment) |
+| `scripts/06_run_backtest.py`, `06b_placebo_reverse.py` | The base strategy, variants, cost stress and placebo runs |
+| `scripts/07_analyze.py`, `08_chart.py` | Benchmarks, sub-periods, trade statistics and the chart |
 
 ### `amzn_wheel_audit/`
 
