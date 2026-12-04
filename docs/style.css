@@ -129,6 +129,7 @@ tr.detail td { background: var(--surface-2); white-space: normal; text-align: le
 .tip { position: fixed; z-index: 20; pointer-events: none; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.18); font-variant-numeric: tabular-nums; }
 .tip .t { font-weight: 650; margin-bottom: 2px; }
 
+.prose ol { padding-left: 24px; } .prose ol > li { margin-bottom: 9px; } .prose ol ul { margin: 6px 0 0; padding-left: 20px; }
 .prose { max-width: 860px; } .prose li { margin-bottom: 5px; } .prose table.data td, .prose table.data th { white-space: normal; }
 .foot { color: var(--text-3); font-size: 13px; padding-top: 26px; padding-bottom: 34px; }
 @media (max-width: 900px) { .regime { grid-template-columns: 1fr; gap: 16px; } .field.checks { grid-column: 1 / -1; } }

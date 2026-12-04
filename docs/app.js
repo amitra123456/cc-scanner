@@ -428,9 +428,41 @@
     svg.querySelector("#hit").addEventListener("mouseleave", () => { hov.setAttribute("visibility", "hidden"); tip.hidden = true; });
   }
 
+  /* ---------- about: how the paper portfolios enter a trade, with the numbers taken from the data ---------- */
+  function renderEntrySteps() {
+    const pc = PF && PF.portfolios && PF.portfolios[0];
+    if (!pc) { $("entrySteps").innerHTML = "<li>The paper portfolios could not be loaded.</li>"; return; }
+    const r = DATA.rules, cfg = pc.config, n = cfg.max_positions;
+    const styleO = DATA.strike_styles.find((o) => o.style === cfg.strike_style) || DATA.strike_styles[0];
+    const rules = rulesFor(Object.assign(defaults(), { style: styleO.style }));
+    const checks = ["Earnings", "Liquidity", "Option volatility", "Quality", "Stock volatility", "Pullback"].map((k) => rules.find((x) => x[0] === k)).filter(Boolean);
+    const steps = [
+      ["Read the market.", `The 0-to-6 gauge gives the regime, and the regime gives the target delta under the “${styleO.name.split(":")[0]}” strike style, as in the table above. ` +
+        `Today the regime is ${DATA.gauge.regime} and the target is ${fmt(styleO.delta, 2)}.`],
+      ["Pick the expiry for each stock.", `The listed expiry closest to ${r.target_dte} days away, between ${r.min_dte} and ${r.max_dte} days. A stock with none is skipped.`],
+      ["Pick the strike.", "The call whose delta is closest to the target. Calls priced at $0.10 or less are ignored."],
+      ["Run the checks.", "All of them must pass:", checks],
+      ["Rank the stocks that pass.", "Strict pullbacks first, then broad, each ordered by the ranking score."],
+      ["Settle the book first.", "Cash earns interest, dividends are credited, and any trade whose call has expired is closed. That frees slots and cash before anything is bought."],
+      ["Fill empty slots from the top of the ranking.", `A stock already held is skipped. “One per sector” also skips a stock whose sector is already held. Buying stops at ${n} positions.`],
+      ["Size the position.", `Each slot is ${n === 10 ? "one tenth" : "1/" + n} of the portfolio's value that day, bought in whole lots of 100 shares. ` +
+        "If one lot does not fit, or there is not enough cash, the stock is skipped."],
+      ["Set the fill prices.", `Shares are bought at the closing price. The call is sold at the closing bid plus ${fmt(cfg.fill_fraction_of_spread * 100, 0)}% of the bid/ask spread. ` +
+        `Commission is $${r.commission_per_contract} per contract.`],
+      ["Hold to expiry.", "There is no stop, roll or early exit. At expiry the shares are called away at the strike if the stock closed above it; otherwise they are sold at that day's closing price. " +
+        "The slot can be filled again the same day."],
+    ];
+    $("entrySteps").innerHTML = steps.map(([h, t, list]) => `<li><strong>${esc(h)}</strong> ${esc(t)}` +
+      (list ? "<ul>" + list.map(([k, x]) => `<li>${esc(k)}: ${esc(x)}</li>`).join("") + "</ul>" : "") + "</li>").join("");
+    const ex = pc.open[0] || pc.closed[pc.closed.length - 1];
+    $("entryExample").textContent = !ex ? "" : `Example: on ${fmtDate(ex.entry_date, true)}, ${ex.t} closed at ${money(ex.entry_spot, 2)}. The “${pc.name}” portfolio bought ${fmt(ex.shares, 0)} shares ` +
+      `(${ex.contracts} ${ex.contracts === 1 ? "lot" : "lots"}) and sold ${ex.contracts} ${money(ex.strike, 2)} ${ex.contracts === 1 ? "call" : "calls"} expiring ${fmtDate(ex.expiry, true)} at ${money(ex.premium, 2)} a share.`;
+  }
+
   /* ---------- about ---------- */
   function renderAbout() {
     $("rulesList").innerHTML = rulesFor(defaults()).map(([name, text]) => `<li><strong>${esc(name)}:</strong> ${esc(text)}</li>`).join("");
+    renderEntrySteps();
     const st = DATA.strike_table || [];
     $("styleTable").innerHTML = st.length ? `<thead><tr><th class="l">Regime</th><th>Gauge score</th>${DATA.strike_styles.map((o) => `<th>${esc(o.name.split(":")[0])}: target delta</th>`).join("")}</tr></thead><tbody>` +
       st.map((b) => `<tr${b.name === DATA.gauge.regime ? ' style="font-weight:650"' : ""}><td class="l">${esc(b.name)}${b.name === DATA.gauge.regime ? " (now)" : ""}</td><td>${fmt(b.from, 2)} to ${fmt(b.below, 2)}</td>` +

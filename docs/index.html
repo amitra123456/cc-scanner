@@ -147,12 +147,14 @@
     <ul>
       <li>Two model portfolios of $1,000,000 in paper money, each holding up to 10 positions of equal size.</li>
       <li>"Top ranked" takes the best-ranked passing picks. "One per sector" holds at most one stock per S&amp;P sector.</li>
-      <li>Entries use the closing price for the stock and, for the call, the closing bid plus a quarter of the bid/ask spread.</li>
-      <li>Each trade lasts one option cycle. At expiry the shares are called away at the strike if the stock closed above it;
-        otherwise they are sold at that day's closing price.</li>
+      <li>Both always follow the default rules. Changing the settings on the Screener tab does not change them.</li>
       <li>Idle cash earns the 13-week T-bill rate. Dividends are credited on the ex-dividend date.</li>
       <li>The comparison is the S&amp;P 500 with dividends (SPY), from the same start date.</li>
     </ul>
+    <h2>How a paper trade is entered, step by step</h2>
+    <p>Each trading day after the close, in this order:</p>
+    <ol id="entrySteps"></ol>
+    <p class="muted" id="entryExample"></p>
     <h2>What testing showed</h2>
     <p>An earlier version of these rules, on a shorter list of stocks, was tested on real option bid/ask prices from February
       2019 to December 2026. As a portfolio it returned about 6% a year, against 15.4% a year for the S&amp;P 500. Its largest
