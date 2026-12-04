@@ -22,6 +22,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 from daily_scan import CFG, RULES, evaluate, rank  # noqa: E402
+from prices import repair_close  # noqa: E402
 from universe import yahoo_symbol  # noqa: E402
 
 DATA = ROOT / "docs" / "data"
@@ -39,12 +40,19 @@ def get_dividends(ticker: str, after: str, upto: str) -> list:
 
 
 def get_close(ticker: str, date: str) -> float | None:
-    """Closing price on `date` (or the last trading day before it)."""
+    """Closing price on `date`, or on the last trading day before it if the market was shut that day.
+    None when Yahoo has a bar for `date` but no price for it yet, so the caller retries on a later run."""
     try:
         d = dt.date.fromisoformat(date)
-        h = yf.Ticker(yahoo_symbol(ticker)).history(start=(d - dt.timedelta(days=7)).isoformat(),
-                                                    end=(d + dt.timedelta(days=1)).isoformat(), auto_adjust=False)
-        return float(h["Close"].iloc[-1]) if len(h) else None
+        tk = yf.Ticker(yahoo_symbol(ticker))
+        h = tk.history(start=(d - dt.timedelta(days=7)).isoformat(), end=(d + dt.timedelta(days=1)).isoformat(),
+                       auto_adjust=False)
+        if not len(h):
+            return None
+        close = repair_close(h["Close"], tk)
+        if not len(close) or close.index[-1].date() != h.index[-1].date():
+            return None
+        return float(close.iloc[-1])
     except Exception:  # noqa: BLE001
         return None
 
@@ -64,8 +72,9 @@ def get_call_mid(ticker: str, expiry: str, strike: float) -> float | None:
 def get_spy_index(dates: list) -> dict:
     """SPY total-return index (1.0 on the first date) for each date."""
     try:
-        h = yf.Ticker("SPY").history(start=dates[0], end=(dt.date.fromisoformat(dates[-1]) + dt.timedelta(days=1)).isoformat(),
-                                     auto_adjust=True)["Close"]
+        tk = yf.Ticker("SPY")
+        h = repair_close(tk.history(start=dates[0], end=(dt.date.fromisoformat(dates[-1]) + dt.timedelta(days=1)).isoformat(),
+                                    auto_adjust=True)["Close"], tk)
         s = {i.date().isoformat(): float(v) for i, v in h.items()}
         out, last = {}, None
         for d in dates:

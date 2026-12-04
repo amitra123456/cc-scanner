@@ -41,11 +41,23 @@ jobs:
       - name: Install
         run: pip install -r site_job/requirements.txt
 
-      - name: Test the paper-trade tracker
-        run: python site_job/test_paper.py
+      - name: Test the job's logic
+        run: |
+          python site_job/test_prices.py
+          python site_job/test_paper.py
 
+      # The result line (or the reason for a failure) is published as a note on the run, which anyone can read.
       - name: Scan and update the paper portfolios
-        run: python site_job/run_daily.py
+        shell: bash
+        env:
+          PYTHONWARNINGS: ignore
+        run: |
+          if python -u site_job/run_daily.py 2>&1 | tee run.log; then
+            echo "::notice title=Daily scan::$(grep -E '^(scan |wrote |Top ranked|One per sector|Nothing was changed)' run.log | cut -c1-220 | tr '\n' ' ' | sed 's/%/%25/g' | cut -c1-900)"
+          else
+            echo "::error title=Daily scan failed::$(tail -n 8 run.log | cut -c1-220 | tr '\n' ' ' | sed 's/%/%25/g' | cut -c1-900)"
+            exit 1
+          fi
 
       - name: Commit the new data
         run: |

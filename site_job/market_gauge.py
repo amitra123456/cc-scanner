@@ -118,7 +118,14 @@ def _rank_0_6(series: pd.Series, window: int = 756, reverse: bool = False) -> fl
 def compute_market_gauge(period: str = "4y") -> GaugeReading:
     tickers = ["SPY", "QQQ", "^VIX", "^VIX3M", "^TNX", "^IRX", "HYG", "LQD", "XLF", "XLI", "XLU", "TIP", "IEF"]
     raw = yf.download(tickers, period=period, progress=False, auto_adjust=False)
-    close = raw["Close"].ffill()
+    # Site job only: Yahoo serves the latest bar without prices late in the evening. Fill it with the day's
+    # official close instead of silently carrying the previous day's close forward (see prices.py).
+    from prices import repair_frame
+    close, missing = repair_frame(raw["Close"])
+    if {"SPY", "QQQ"} & set(missing):
+        raise RuntimeError("Yahoo has no closing price yet for " + ", ".join(sorted({"SPY", "QQQ"} & set(missing)))
+                           + f" on {close.index[-1].date()}")
+    close = close.ffill()
 
     as_of = close.index[-1].strftime("%Y-%m-%d")
 

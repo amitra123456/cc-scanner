@@ -17,6 +17,7 @@ Research code for covered-call strategies, backtested on real option quotes.
 | `docs/data/portfolio.json` | The paper portfolios: open trades, closed trades, daily value and activity log |
 | `site_job/daily_scan.py` | The scan. Its `evaluate()` is the reference for the rules; `docs/app.js` mirrors it and checks itself against it on every page load |
 | `site_job/paper_portfolio.py` | The paper-trade tracker. `test_paper.py` tests it on made-up scans |
+| `site_job/prices.py` | Repairs Yahoo's after-hours gap: late in the evening the latest daily bar arrives without prices, and this fills it with the day's official close. `test_prices.py` tests it |
 | `site_job/config.json` | The default rules and the two portfolio definitions |
 | `site_job/screener.py`, `market_gauge.py`, `universe.py` | The screener's indicator and quality checks, the 0 to 6 market gauge with both strike styles, and the 100-stock list by S&P sector |
 | `.github/workflows/daily-scan.yml` | The daily job |

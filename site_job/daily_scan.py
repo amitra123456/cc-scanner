@@ -22,6 +22,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 from market_gauge import compute_market_gauge, strike_options, classify_regime, STRIKE_STYLES, DEFAULT_STRIKE_STYLE  # noqa: E402
+from prices import repair_close  # noqa: E402
 from screener import (_bs_delta, _compute_hv, _compute_rsi, _evaluate_fundamentals, _get_next_earnings_date,  # noqa: E402
                       _get_upcoming_ex_div)
 from universe import DEFAULT_UNIVERSE, MONTHLY_ONLY, SP_SECTOR, TIER_B, UNIVERSE_100, yahoo_symbol  # noqa: E402
@@ -43,9 +44,13 @@ def fetch_stock(symbol: str, as_of: dt.date) -> dict:
     """Everything the gates need for one stock, plus the call chain of the chosen expiry."""
     tk = yf.Ticker(yahoo_symbol(symbol))
     hist = tk.history(period="1y")
-    if hist.empty or len(hist) < 60:
+    if hist.empty:
         raise ValueError("no price history")
-    close = hist["Close"]
+    close = repair_close(hist["Close"], tk)
+    if len(close) < 60:
+        raise ValueError("no price history")
+    if close.index[-1].date() != as_of:
+        raise ValueError(f"no close for {as_of} (latest is {close.index[-1].date()})")
     spot = float(close.iloc[-1])
     hv20 = _compute_hv(close, 20)
     ema50 = float(close.ewm(span=50, adjust=False).mean().iloc[-1])
@@ -204,14 +209,14 @@ def main() -> int:
         print("too few stocks returned data; keeping the previous file")
         return 1
 
-    try:
-        irx = float(yf.Ticker("^IRX").history(period="5d")["Close"].iloc[-1])
-    except Exception:  # noqa: BLE001
-        irx = None
-    try:
-        spy_adj = float(yf.Ticker("SPY").history(period="5d", auto_adjust=True)["Close"].iloc[-1])
-    except Exception:  # noqa: BLE001
-        spy_adj = None
+    def last_close(symbol):
+        try:
+            tk = yf.Ticker(symbol)
+            return float(repair_close(tk.history(period="5d", auto_adjust=True)["Close"], tk).iloc[-1])
+        except Exception:  # noqa: BLE001
+            return None
+
+    irx, spy_adj = last_close("^IRX"), last_close("SPY")
     options = strike_options(g.simple_score)
     default_delta = next(o["delta"] for o in options if o["style"] == DEFAULT_STRIKE_STYLE)
     picks = rank([r for r in (evaluate(s, default_delta, vix) for s in stocks) if r])
