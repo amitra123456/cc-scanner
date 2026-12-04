@@ -13,7 +13,7 @@
   const pct = (n, d = 1) => (ok(n) ? (n < 0 && sgn(n, d) ? "−" : "") + fmt(n, d) + "%" : "–");
   const pctS = (n, d = 1) => (ok(n) ? sgn(n, d) + fmt(n, d) + "%" : "–");
   const cls = (n) => (!ok(n) || n === 0 ? "" : n > 0 ? "pos" : "neg");
-  const r2 = (x) => Math.round(x * 100) / 100;
+  const r2 = (x) => Number(x.toFixed(2)); // rounds on the exact value, like Python's round()
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const fmtDate = (iso, year = false) => {
     if (!iso) return "–";
