@@ -268,6 +268,49 @@
         g.rows.map((r) => rowHtml(r) + (openRow === r.t ? detailHtml(r) : "")).join("")).join("");
     } else body = rows.map((r) => rowHtml(r) + (openRow === r.t ? detailHtml(r) : "")).join("");
     $("picks").innerHTML = head + `<tbody>${body}</tbody>`;
+    renderRules();
+  }
+
+  /* ---------- the rules, in words, for any set of parameters: [name, text, changed from default] ---------- */
+  function rulesFor(p) {
+    const r = DATA.rules, d = defaults(), tgt = targetDelta(p);
+    const style = p.style === "custom" ? "Custom" : ((DATA.strike_styles.find((o) => o.style === p.style) || {}).name || p.style).split(":")[0];
+    const on = DATA.sectors.length - p.off.length;
+    const pull = {
+      either: `Required. Strict: 14-day RSI below ${p.strict_rsi}. Broad: the price is below its 50-day average and RSI is below ${r.broad_rsi}. Either one passes.`,
+      strict: `Required, strict only: 14-day RSI below ${p.strict_rsi}.`,
+      none: "Not required.",
+    }[p.pullback];
+    return [
+      ["Stocks", `${DATA.universe_size} large U.S. stocks with active options, across ${DATA.sectors.length} S&P sectors.` +
+        (p.off.length ? ` ${on} of the ${DATA.sectors.length} sectors ${on === 1 ? "is" : "are"} switched on.` : "") +
+        (p.hide_wide ? " Stocks with wide option spreads are left out." : "") + (p.hide_monthly ? " Stocks with monthly options only are left out." : ""),
+        p.off.length > 0 || p.hide_wide || p.hide_monthly],
+      ["Expiry", `The listed expiry closest to ${r.target_dte} days away, between ${r.min_dte} and ${r.max_dte} days.`, false],
+      ["Strike", `The call whose delta is closest to ${fmt(tgt, 2)}` + (p.style === "custom" ? ", a target you set yourself." :
+        `. That is today's target for a ${DATA.gauge.regime} market under the “${style}” strike style.`), p.style !== d.style],
+      ["Earnings", p.earnings ? "No earnings report on or before expiry. A stock whose next earnings date is unknown does not pass." : "Not checked.", p.earnings !== d.earnings],
+      ["Liquidity", `At the chosen strike, open interest of at least ${p.min_open_interest} contracts and a bid/ask spread of at most ${p.max_spread_pct}% of the premium.`,
+        p.min_open_interest !== d.min_open_interest || p.max_spread_pct !== d.max_spread_pct],
+      ["Option volatility", `Implied volatility of at least ${p.min_iv_pct}%` + (p.iv_above_vix ? `, and above the VIX (${num(DATA.vix, 2)} today).` : "."),
+        p.min_iv_pct !== d.min_iv_pct || p.iv_above_vix !== d.iv_above_vix],
+      ["Quality", `At least ${p.min_quality} of 6 checks: profitability, cash flow, debt, growth, an analyst price target at least 10% above the price, and an analyst rating of buy or better.`,
+        p.min_quality !== d.min_quality],
+      ["Stock volatility", `20-day volatility below ${p.max_hv20}%.`, p.max_hv20 !== d.max_hv20],
+      ["Pullback", pull, p.pullback !== d.pullback || (p.pullback !== "none" && p.strict_rsi !== d.strict_rsi)],
+      ["Ranking", `Strict pullbacks first, then broad${p.pullback === "none" ? ", then stocks with no pullback" : ""}. Within each group, by score: delta × annualised return if called ÷ 20-day volatility. ` +
+        "The score only puts the list in order. It is not a chance of profit.", false],
+      ["Costs", `A commission of $${r.commission_per_contract} per contract is taken off the returns shown.`, false],
+    ];
+  }
+
+  function renderRules() {
+    const now = rulesFor(P), dflt = rulesFor(defaults());
+    const n = now.filter((x) => x[2]).length;
+    $("rulesNote").textContent = n === 0 ? "These are the default rules. A stock is listed as passing only if it meets every one. Change them under “Filters and parameters”; this section follows."
+      : `${n} ${n === 1 ? "rule is" : "rules are"} changed from the default and marked below. The list above uses your settings.`;
+    $("liveRules").innerHTML = now.map(([name, text, changed], i) =>
+      `<dt>${esc(name)}${changed ? '<span class="badge b-warn">changed</span>' : ""}</dt><dd>${esc(text)}${changed ? `<span class="was">Default: ${esc(dflt[i][1])}</span>` : ""}</dd>`).join("");
   }
 
   /* ---------- paper portfolios ---------- */
@@ -375,20 +418,7 @@
 
   /* ---------- about ---------- */
   function renderAbout() {
-    const r = DATA.rules;
-    $("rulesList").innerHTML = [
-      `Universe: ${DATA.universe_size} large stocks across ${DATA.sectors.length} S&amp;P sectors, each with active options.`,
-      `Expiry: the listed expiry closest to ${r.target_dte} days away, between ${r.min_dte} and ${r.max_dte} days.`,
-      "Strike: the call whose delta is closest to the target for today's regime and the strike style you choose.",
-      "No earnings report on or before expiry.",
-      `Liquidity: open interest of at least ${r.min_open_interest} contracts and a bid/ask spread of at most ${r.max_spread_pct}% of the premium.`,
-      `Option volatility: implied volatility above the VIX and at least ${r.min_iv_pct}%.`,
-      `Quality: at least ${r.min_quality} of 6 checks (profitability, cash flow, debt, growth, analyst target at least 10% above the price, analyst rating of buy or better).`,
-      `Stock volatility: 20-day volatility below ${r.max_hv20}%.`,
-      `Pullback: strict means 14-day RSI below ${r.strict_rsi}. Broad means the price is below its 50-day average and RSI is below ${r.broad_rsi}.`,
-      "Ranking: strict pullbacks first, then broad. Within each, by score = delta × annualised return if called ÷ 20-day volatility.",
-      `Costs: $${r.commission_per_contract} commission per contract.`,
-    ].map((x) => `<li>${x}</li>`).join("");
+    $("rulesList").innerHTML = rulesFor(defaults()).map(([name, text]) => `<li><strong>${esc(name)}:</strong> ${esc(text)}</li>`).join("");
     const st = DATA.strike_table || [];
     $("styleTable").innerHTML = st.length ? `<thead><tr><th class="l">Regime</th><th>Gauge score</th>${DATA.strike_styles.map((o) => `<th>${esc(o.name.split(":")[0])}: target delta</th>`).join("")}</tr></thead><tbody>` +
       st.map((b) => `<tr${b.name === DATA.gauge.regime ? ' style="font-weight:650"' : ""}><td class="l">${esc(b.name)}${b.name === DATA.gauge.regime ? " (now)" : ""}</td><td>${fmt(b.from, 2)} to ${fmt(b.below, 2)}</td>` +
