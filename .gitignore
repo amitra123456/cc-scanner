@@ -1,4 +1,5 @@
 data/
+!docs/data/
 *.parquet
 *.pkl
 *.xls

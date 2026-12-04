@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CC Scanner: covered-call screener and paper trades</title>
+<meta name="description" content="Daily covered-call screen of 100 large U.S. stocks, with a market regime gauge and a paper-trade record. Not investment advice.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <h1>CC Scanner</h1>
+      <p class="sub">Covered-call screen of 100 large U.S. stocks, updated after each market close</p>
+    </div>
+    <div class="asof" id="asof">Loading…</div>
+  </div>
+</header>
+
+<div class="notice" role="note">
+  <div class="wrap">
+    <strong>Not investment advice.</strong> This page shows what a fixed set of rules produces, and a record of
+    <strong>paper trades</strong> only. In backtests on real option prices these rules did not beat the S&amp;P 500.
+    <a href="#about" data-tab-link="about">Read the details</a>.
+  </div>
+</div>
+
+<main class="wrap">
+  <section class="regime card" aria-label="Market regime">
+    <div class="regime-main">
+      <div class="label">Market regime</div>
+      <div class="regime-name" id="regimeName">–</div>
+      <div class="gauge" aria-hidden="true"><div class="gauge-track" id="gaugeTrack"></div><div class="gauge-marker" id="gaugeMarker"></div></div>
+      <div class="gauge-ends"><span>Very bearish</span><span id="gaugeScore"></span><span>Very bullish</span></div>
+    </div>
+    <div class="regime-facts" id="regimeFacts"></div>
+    <fieldset class="styles">
+      <legend>Strike style: your choice</legend>
+      <div id="styleOptions"></div>
+      <div class="custom-delta" id="customDeltaRow" hidden>
+        <label for="customDelta">Target delta <output id="customDeltaOut">0.55</output></label>
+        <input type="range" id="customDelta" min="0.20" max="0.85" step="0.01" value="0.55">
+      </div>
+    </fieldset>
+  </section>
+
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" data-tab="screener" aria-selected="true">Screener</button>
+    <button role="tab" data-tab="open" aria-selected="false">Open trades</button>
+    <button role="tab" data-tab="history" aria-selected="false">History</button>
+    <button role="tab" data-tab="about" aria-selected="false">About</button>
+  </nav>
+
+  <section id="tab-screener" class="tabpanel" role="tabpanel">
+    <details class="card params" open>
+      <summary>Filters and parameters <span class="muted" id="paramsNote"></span></summary>
+      <div class="param-grid">
+        <div class="field wide">
+          <div class="field-label">Sectors
+            <button type="button" class="link" id="secAll">all</button> ·
+            <button type="button" class="link" id="secNone">none</button>
+          </div>
+          <div class="chips" id="sectorChips"></div>
+        </div>
+        <div class="field">
+          <label for="pShow">Show</label>
+          <select id="pShow">
+            <option value="pass">Passing picks only</option>
+            <option value="near">Passing and near misses</option>
+            <option value="all">All 100 stocks</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="pView">Sector view</label>
+          <select id="pView">
+            <option value="all">All candidates, ranked</option>
+            <option value="one">One per sector (top pick in each)</option>
+            <option value="group">Grouped by sector</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="pPullback">Pullback needed</label>
+          <select id="pPullback">
+            <option value="either">Strict or broad</option>
+            <option value="strict">Strict only</option>
+            <option value="none">Not required</option>
+          </select>
+        </div>
+        <div class="field"><label for="pRsi">Strict pullback: RSI(14) below</label><input type="number" id="pRsi" min="10" max="70" step="1"></div>
+        <div class="field"><label for="pHv">Max 20-day volatility %</label><input type="number" id="pHv" min="10" max="150" step="1"></div>
+        <div class="field"><label for="pQual">Min quality score (of 6)</label><input type="number" id="pQual" min="0" max="6" step="1"></div>
+        <div class="field"><label for="pSpread">Max option spread %</label><input type="number" id="pSpread" min="1" max="100" step="1"></div>
+        <div class="field"><label for="pOi">Min open interest</label><input type="number" id="pOi" min="0" max="5000" step="50"></div>
+        <div class="field"><label for="pIv">Min implied volatility %</label><input type="number" id="pIv" min="0" max="100" step="1"></div>
+        <div class="field checks">
+          <label><input type="checkbox" id="pIvVix"> Option volatility above VIX</label>
+          <label><input type="checkbox" id="pEarn"> No earnings before expiry</label>
+          <label><input type="checkbox" id="pHideWide"> Hide stocks with wide option spreads</label>
+          <label><input type="checkbox" id="pHideMonthly"> Hide stocks with monthly options only</label>
+        </div>
+        <div class="field"><button type="button" id="pReset" class="btn">Reset to the default rules</button></div>
+      </div>
+    </details>
+    <div class="result-head"><h2 id="resultTitle">Candidates</h2><div class="muted" id="resultNote"></div></div>
+    <div class="tablewrap card"><table id="picks" class="data"></table></div>
+    <p class="muted small">Rank = position in the whole list (strict pullbacks first, then broad, each by score). Sector rank = position
+      within the stock's S&amp;P sector. Click a row for the checks behind it. Premium is the midpoint of the closing bid and ask.</p>
+  </section>
+
+  <section id="tab-open" class="tabpanel" role="tabpanel" hidden>
+    <div class="pf-pick"><label for="pfSelect">Paper portfolio</label><select id="pfSelect"></select><span class="muted" id="pfDesc"></span></div>
+    <div class="tiles" id="openTiles"></div>
+    <h2>Open paper trades</h2>
+    <div class="tablewrap card"><table id="openTable" class="data"></table></div>
+    <h2>Recent activity</h2>
+    <div class="card log" id="activity"></div>
+  </section>
+
+  <section id="tab-history" class="tabpanel" role="tabpanel" hidden>
+    <div class="pf-pick"><label for="pfSelect2">Paper portfolio</label><select id="pfSelect2"></select></div>
+    <div class="tiles" id="histTiles"></div>
+    <h2>Value since the start</h2>
+    <div class="card chartcard"><div id="equityChart" class="chart"></div></div>
+    <h2>Closed paper trades</h2>
+    <div class="tablewrap card"><table id="closedTable" class="data"></table></div>
+  </section>
+
+  <section id="tab-about" class="tabpanel prose" role="tabpanel" hidden>
+    <h2>What this page is</h2>
+    <p>Every trading day after the close, a scheduled job scans 100 large, liquid U.S. stocks and applies a fixed set of
+      covered-call rules. The page shows the market regime, the stocks that pass, and a paper-trade record that follows the
+      default rules. You can change the strike style, sectors and thresholds; the page re-applies the rules in your browser.</p>
+    <h2>The default rules</h2>
+    <ul id="rulesList"></ul>
+    <h2>Market regime and strike style</h2>
+    <p>The regime comes from a simple gauge scored 0 to 6: whether SPY and QQQ are above their 100- and 200-day averages
+      (up to 3 points) plus the level of the VIX (up to 3 points). The gauge tells you the regime. You choose how the strike
+      responds to it:</p>
+    <div class="tablewrap card"><table class="data" id="styleTable"></table></div>
+    <h2>Paper trades</h2>
+    <ul>
+      <li>Two model portfolios of $1,000,000 in paper money, each holding up to 10 positions of equal size.</li>
+      <li>"Top ranked" takes the best-ranked passing picks. "One per sector" holds at most one stock per S&amp;P sector.</li>
+      <li>Entries use the closing price for the stock and, for the call, the closing bid plus a quarter of the bid/ask spread.</li>
+      <li>Each trade lasts one option cycle. At expiry the shares are called away at the strike if the stock closed above it;
+        otherwise they are sold at that day's closing price.</li>
+      <li>Idle cash earns the 13-week T-bill rate. Dividends are credited on the ex-dividend date.</li>
+      <li>The comparison is the S&amp;P 500 with dividends (SPY), from the same start date.</li>
+    </ul>
+    <h2>What testing showed</h2>
+    <p>An earlier version of these rules, on a shorter list of stocks, was tested on real option bid/ask prices from February
+      2019 to December 2026. As a portfolio it returned about 6% a year, against 15.4% a year for the S&amp;P 500. Its largest
+      fall was smaller (about 21% against 34%) because it holds less stock. A mix of the S&amp;P 500 and T-bills with the same
+      market exposure returned about 6.5% a year, so the rules showed no measurable edge. The 100-stock list and the quality
+      score were not part of that test; the list was chosen with today's market values and is for use from now on. The code
+      for this page and the backtest reports for the related blog-style strategy are in the
+      <a href="https://github.com/amitra123456/cc-scanner">project repository</a>.</p>
+    <h2>Limits</h2>
+    <ul>
+      <li>Prices, fundamentals, earnings dates and option quotes come from Yahoo Finance and are not verified. Quotes are
+        closing snapshots; check live prices before doing anything.</li>
+      <li>A stock whose next earnings date is unknown does not pass the earnings check.</li>
+      <li>The quality score uses today's analyst targets and ratings. It has never been backtested.</li>
+      <li>Stocks going ex-dividend are not treated differently, apart from adding the dividend to the return.</li>
+      <li>Paper trades ignore taxes, early assignment and the difficulty of filling large orders.</li>
+    </ul>
+    <h2>Disclaimer</h2>
+    <p>This page is for information and education only. It is not investment, tax or legal advice, and nothing here is a
+      recommendation to buy or sell any security. Covered calls can lose most of the amount invested: the premium is the only
+      protection if a stock falls. This project is independent. It was inspired by methods described publicly on the Covered
+      Calls Advisor blog and is not affiliated with it.</p>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <span id="footNote"></span> · <a href="https://github.com/amitra123456/cc-scanner">Source and reports</a>
+</footer>
+<div id="tip" class="tip" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

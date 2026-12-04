@@ -1,0 +1,37 @@
+{
+  "rules": {
+    "min_dte": 10,
+    "max_dte": 21,
+    "target_dte": 14,
+    "min_open_interest": 150,
+    "max_spread_pct": 10.0,
+    "min_iv_pct": 20.0,
+    "max_hv20": 45.0,
+    "min_quality": 5,
+    "strict_rsi": 40.0,
+    "broad_rsi": 45.0,
+    "commission_per_contract": 0.67
+  },
+  "portfolios": [
+    {
+      "id": "top",
+      "name": "Top ranked",
+      "description": "Takes the best-ranked passing picks, whatever their sector.",
+      "start_cash": 1000000,
+      "max_positions": 10,
+      "max_per_sector": null,
+      "strike_style": "steady",
+      "fill_fraction_of_spread": 0.25
+    },
+    {
+      "id": "sector",
+      "name": "One per sector",
+      "description": "Same rules, but holds at most one stock per S&P sector.",
+      "start_cash": 1000000,
+      "max_positions": 10,
+      "max_per_sector": 1,
+      "strike_style": "steady",
+      "fill_fraction_of_spread": 0.25
+    }
+  ]
+}
