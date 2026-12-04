@@ -197,7 +197,6 @@
     ["vs price", "Strike relative to the stock price"], ["Expiry", "", "l"], ["Premium", "Midpoint of the closing bid and ask, per share"],
     ["Delta", "Rough chance the call ends in the money"], ["If called", "Return for the period if the shares are called away"],
     ["Per year", "The same return, annualised"], ["Cushion", "How far the stock can fall before the trade loses money"],
-    ["Score", "Delta × annualised return ÷ 20-day volatility. Higher ranks first"],
     ["At risk / contract", "Cost of 100 shares less the premium: the most one contract can lose"],
   ];
 
@@ -208,13 +207,13 @@
     if (r.status === "NO_QUOTE") {
       return `<tr class="row" tabindex="0" data-t="${esc(s.t)}"><td>–</td><td>–</td><td class="l">${stock}</td><td class="l">${esc(s.sector)}</td>` +
         `<td class="l"><span class="badge ${badge}">${label}</span></td><td>${money(s.spot, 2)}</td><td>${num(s.rsi14, 0)}</td><td>${pct(s.hv20, 0)}</td>` +
-        `<td colspan="10" class="l muted">No usable call quotes ${DATA.rules.min_dte} to ${DATA.rules.max_dte} days out</td></tr>`;
+        `<td colspan="${COLS.length - 8}" class="l muted">No usable call quotes ${DATA.rules.min_dte} to ${DATA.rules.max_dte} days out</td></tr>`;
     }
     return `<tr class="row" tabindex="0" data-t="${esc(s.t)}"><td>${r.rank}</td><td>${r.sec_rank}</td><td class="l">${stock}</td><td class="l">${esc(s.sector)}</td>` +
       `<td class="l"><span class="badge ${badge}">${label}</span>${fails}</td><td>${money(s.spot, 2)}</td><td>${num(s.rsi14, 0)}</td><td>${pct(s.hv20, 0)}</td>` +
       `<td>${money(r.strike, 2)}</td><td>${pctS(r.mny, 1)}</td><td class="l">${esc(fmtDate(s.expiry))} <span class="muted">(${s.dte}d)</span></td>` +
       `<td>${money(r.mid, 2)}</td><td>${fmt(r.delta, 2)}</td><td>${pct(r.ret, 2)}</td><td>${pct(r.aroi, 0)}</td><td>${pct(r.cushion, 1)}</td>` +
-      `<td><strong>${fmt(r.yld_vol, 2)}</strong></td><td>${money(r.netInv, 0)}</td></tr>`;
+      `<td>${money(r.netInv, 0)}</td></tr>`;
   }
 
   function detailHtml(r) {
@@ -239,7 +238,8 @@
         chk(r.strict || (r.broad && P.pullback !== "strict"), `${pullTxt}. Strict: RSI below ${P.strict_rsi}. Broad: below the average and RSI below ${R.broad_rsi}`, P.pullback === "none");
       facts.unshift(["Bid / ask", `${money(r.bid, 2)} / ${money(r.ask, 2)}`], ["Breakeven", money(r.breakeven, 2)],
         ["Most it can make / contract", money(r.profit, 0)], ["Most it can lose / contract", money(r.netInv, 0)],
-        ["Dividend before expiry", r.hasDiv ? `${money(r.div, 2)} (ex-date ${fmtDate(s.ex_div)})` : "none"]);
+        ["Dividend before expiry", r.hasDiv ? `${money(r.div, 2)} (ex-date ${fmtDate(s.ex_div)})` : "none"],
+        ["Ranking score (sets the order only, not a chance of profit)", fmt(r.yld_vol, 2)]);
     }
     if ((s.note || []).length) facts.push(["Note", s.note.join("; ")]);
     return `<tr class="detail"><td colspan="${COLS.length}"><div class="detail-inner"><div class="checks-grid">${checks}</div>` +
@@ -299,7 +299,7 @@
       ["Stock volatility", `20-day volatility below ${p.max_hv20}%.`, p.max_hv20 !== d.max_hv20],
       ["Pullback", pull, p.pullback !== d.pullback || (p.pullback !== "none" && p.strict_rsi !== d.strict_rsi)],
       ["Ranking", `Strict pullbacks first, then broad${p.pullback === "none" ? ", then stocks with no pullback" : ""}. Within each group, by score: delta × annualised return if called ÷ 20-day volatility. ` +
-        "The score only puts the list in order. It is not a chance of profit.", false],
+        "The score only puts the list in order. It is not a chance of profit. Click a row to see a stock's score.", false],
       ["Costs", `A commission of $${r.commission_per_contract} per contract is taken off the returns shown.`, false],
     ];
   }

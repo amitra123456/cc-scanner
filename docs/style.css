@@ -63,7 +63,7 @@ fieldset.styles { border: 1px solid var(--line); border-radius: 8px; margin: 0; 
 /* params */
 .params { padding: 12px 16px; }
 .params summary { cursor: pointer; font-weight: 650; }
-.param-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px 18px; margin-top: 14px; }
+.param-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 14px 18px; margin-top: 14px; }
 .field.wide { grid-column: 1 / -1; }
 .field label, .field-label { display: block; margin-bottom: 4px; }
 .field.checks label { display: flex; gap: 8px; align-items: center; font-weight: 500; color: var(--text); font-size: 14px; margin-bottom: 6px; }
@@ -93,7 +93,7 @@ tr.detail td { background: var(--surface-2); white-space: normal; text-align: le
 .b-bad { background: var(--bad-bg); color: var(--bad); } .b-plain { background: var(--surface-2); color: var(--text-2); }
 .pos { color: var(--good); } .neg { color: var(--bad); }
 .detail-inner { position: sticky; left: 14px; max-width: min(1170px, calc(100vw - 90px)); }
-.checks-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 18px; }
+.checks-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 6px 18px; }
 .chk { display: flex; gap: 8px; align-items: baseline; font-size: 13.5px; }
 .chk .mk { font-weight: 700; width: 34px; flex: none; }
 .detail-facts { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 10px; font-size: 13.5px; color: var(--text-2); }
