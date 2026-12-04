@@ -280,11 +280,22 @@
     const r = DATA.rules, d = defaults(), tgt = targetDelta(p);
     const style = p.style === "custom" ? "Custom" : ((DATA.strike_styles.find((o) => o.style === p.style) || {}).name || p.style).split(":")[0];
     const on = DATA.sectors.length - p.off.length;
+    const sR = p.strict_rsi, bR = r.broad_rsi, mode = p.pullback;
     const pull = {
-      either: `Required. Strict: 14-day RSI below ${p.strict_rsi}. Broad: the price is below its 50-day average and RSI is below ${r.broad_rsi}. Either one passes.`,
-      strict: `Required, strict only: 14-day RSI below ${p.strict_rsi}.`,
-      none: "Not required.",
-    }[p.pullback];
+      either: `Required: the stock must have dipped. Strict: 14-day RSI below ${sR}. Broad: the price is below its 50-day average and RSI is below ${bR}. Either one passes.`,
+      strict: `Required, strict only: 14-day RSI below ${sR}.`,
+      none: "Not required. Stocks that have one still rank first.",
+    }[mode];
+    const pullMore = [
+      ["RSI", "A 0-to-100 gauge of recent price moves. A low reading means the stock has fallen more than it has risen over the last few weeks."],
+      ["Strict pullback", `RSI below ${sR}. ${sR < bR ? "The tighter test: a clear dip" : "A dip"}, whatever the trend.`],
+      ["Broad pullback", `The price is below its 50-day average and RSI is below ${bR}. It catches milder dips, but only in stocks already trading under their recent trend.` +
+        (mode === "strict" ? " With “Strict only” it does not count." : "")],
+      ["Neither", mode === "strict" ? "A stock without a strict pullback does not pass, even if it has a broad one."
+        : "A stock that meets neither test has no pullback" + (mode === "none" ? ". It can still pass, and ranks after the others." : " and does not pass.") +
+          (sR < bR ? ` Example: an RSI of ${Math.round((sR + bR) / 2)} with the price above its 50-day average.` : "")],
+    ];
+    if (mode !== "strict") pullMore.push(["Order", "Strict pullbacks rank ahead of broad ones. That order is a rule choice, not a tested finding: in testing the two did about the same."]);
     return [
       ["Stocks", `${DATA.universe_size} large U.S. stocks with active options, across ${DATA.sectors.length} S&P sectors.` +
         (p.off.length ? ` ${on} of the ${DATA.sectors.length} sectors ${on === 1 ? "is" : "are"} switched on.` : "") +
@@ -301,7 +312,7 @@
       ["Quality", `At least ${p.min_quality} of 6 checks: profitability, cash flow, debt, growth, an analyst price target at least 10% above the price, and an analyst rating of buy or better.`,
         p.min_quality !== d.min_quality],
       ["Stock volatility", `20-day volatility below ${p.max_hv20}%.`, p.max_hv20 !== d.max_hv20],
-      ["Pullback", pull, p.pullback !== d.pullback || (p.pullback !== "none" && p.strict_rsi !== d.strict_rsi)],
+      ["Pullback", pull, p.pullback !== d.pullback || (p.pullback !== "none" && p.strict_rsi !== d.strict_rsi), pullMore],
       ["Ranking", `Strict pullbacks first, then broad${p.pullback === "none" ? ", then stocks with no pullback" : ""}. Within each group, by score: delta × annualised return if called ÷ 20-day volatility. ` +
         "The score only puts the list in order. It is not a chance of profit. Click a row to see a stock's score.", false],
       ["Costs", `A commission of $${r.commission_per_contract} per contract is taken off the returns shown.`, false],
@@ -313,9 +324,10 @@
     const n = now.filter((x) => x[2]).length;
     $("rulesNote").textContent = n === 0 ? "These are the default rules. A stock is listed as passing only if it meets every one. Change them under “Filters and parameters”; this section follows."
       : `${n} ${n === 1 ? "rule is" : "rules are"} changed from the default and marked below. The list above uses your settings.`;
-    $("liveRules").innerHTML = now.map(([name, text, changed], i) =>
-      `<dt>${esc(name)}${changed ? '<span class="badge b-warn">changed</span>' : ""}</dt><dd>${esc(text)}${changed ? `<span class="was">Default: ${esc(dflt[i][1])}</span>` : ""}</dd>`).join("");
+    $("liveRules").innerHTML = now.map(([name, text, changed, more], i) =>
+      `<dt>${esc(name)}${changed ? '<span class="badge b-warn">changed</span>' : ""}</dt><dd>${esc(text)}${changed ? `<span class="was">Default: ${esc(dflt[i][1])}</span>` : ""}${moreHtml(more)}</dd>`).join("");
   }
+  const moreHtml = (more) => (more && more.length ? `<ul class="more">${more.map(([k, x]) => `<li><strong>${esc(k)}:</strong> ${esc(x)}</li>`).join("")}</ul>` : "");
 
   /* ---------- paper portfolios ---------- */
   const curPf = () => PF.portfolios.find((p) => p.id === pfId) || PF.portfolios[0];
@@ -461,7 +473,7 @@
 
   /* ---------- about ---------- */
   function renderAbout() {
-    $("rulesList").innerHTML = rulesFor(defaults()).map(([name, text]) => `<li><strong>${esc(name)}:</strong> ${esc(text)}</li>`).join("");
+    $("rulesList").innerHTML = rulesFor(defaults()).map(([name, text, , more]) => `<li><strong>${esc(name)}:</strong> ${esc(text)}${moreHtml(more)}</li>`).join("");
     renderEntrySteps();
     const st = DATA.strike_table || [];
     $("styleTable").innerHTML = st.length ? `<thead><tr><th class="l">Regime</th><th>Gauge score</th>${DATA.strike_styles.map((o) => `<th>${esc(o.name.split(":")[0])}: target delta</th>`).join("")}</tr></thead><tbody>` +
