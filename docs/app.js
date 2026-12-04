@@ -25,8 +25,9 @@
   let DATA = null, PF = null, P = null, pfId = null, openRow = null, check = null;
   const LS_KEY = "ccscanner.params.v1";
   const STATUS = {
-    PASS_STRICT: ["Pass: strict pullback", "b-good"], PASS_BROAD: ["Pass: broad pullback", "b-good"], PASS: ["Pass", "b-good"],
-    NEAR_MISS: ["Near miss", "b-warn"], SKIP: ["Does not pass", "b-plain"], NO_QUOTE: ["No option quotes", "b-plain"],
+    PASS_STRICT: ["Pass · strict", "b-good", "Passes every rule, with a strict pullback"], PASS_BROAD: ["Pass · broad", "b-good", "Passes every rule, with a broad pullback"],
+    PASS: ["Pass", "b-good", "Passes every rule"],
+    NEAR_MISS: ["Near miss", "b-warn", "Has a pullback but fails another rule"], SKIP: ["Does not pass", "b-plain", ""], NO_QUOTE: ["No option quotes", "b-plain", ""],
   };
   const ORDER = { PASS_STRICT: 0, PASS_BROAD: 1, PASS: 2, NEAR_MISS: 3, SKIP: 4, NO_QUOTE: 5 };
   const isPass = (st) => ORDER[st] <= 2;
@@ -192,27 +193,30 @@
 
   const FAIL_WORD = { earnings: "earnings", liquidity: "liquidity", iv: "option volatility", quality: "quality", vol: "stock volatility", pullback: "no pullback" };
   const COLS = [
-    ["#", "Rank in the whole list"], ["In sector", "Rank within the stock's sector"], ["Stock", "", "l"], ["Sector", "", "l"], ["Status", "", "l"],
-    ["Price", "Last close"], ["RSI", "14-day RSI"], ["Vol 20d", "20-day realised volatility, annualised"], ["Strike", ""],
-    ["vs price", "Strike relative to the stock price"], ["Expiry", "", "l"], ["Premium", "Midpoint of the closing bid and ask, per share"],
-    ["Delta", "Rough chance the call ends in the money"], ["If called", "Return for the period if the shares are called away"],
-    ["Per year", "The same return, annualised"], ["Cushion", "How far the stock can fall before the trade loses money"],
-    ["At risk / contract", "Cost of 100 shares less the premium: the most one contract can lose"],
+    ["#", "Rank in the whole list"], ["Stock", "", "l"], ["Sector", "With the stock's rank inside its sector", "l"], ["Status", "", "l"],
+    ["Price", "Last close"], ["RSI", "14-day RSI"], ["Vol 20d", "20-day realised volatility, annualised"],
+    ["Strike", "The call's strike, and how far it is from the stock price"], ["Expiry", "", "l"],
+    ["Premium", "Midpoint of the closing bid and ask, per share"], ["Delta", "Rough chance the call ends in the money"],
+    ["If called", "Return for the period if the shares are called away, and the same return as a yearly rate"],
+    ["Cushion", "How far the stock can fall before the trade loses money"],
+    ["At risk\nper contract", "Cost of 100 shares less the premium: the most one contract can lose"],
   ];
+  const sub = (t) => `<span class="sub2">${esc(t)}</span>`;
+  const vsPrice = (m) => (Math.abs(m) < 0.05 ? "at the price" : `${fmt(m, 1)}% ${m < 0 ? "below" : "above"}`);
 
   function rowHtml(r) {
-    const s = r.s, [label, badge] = STATUS[r.status];
-    const fails = !isPass(r.status) && r.failed.length ? `<span class="nm2">${esc(r.failed.map((f) => FAIL_WORD[f]).join(", "))}</span>` : "";
-    const stock = `<span class="tk">${esc(s.t)}</span><span class="nm2">${esc(s.name)}</span>`;
+    const s = r.s, [label, badge, tip] = STATUS[r.status];
+    const fails = !isPass(r.status) && r.failed.length ? `<span class="sub2 wrap">${esc(r.failed.map((f) => FAIL_WORD[f]).join(", "))}</span>` : "";
+    const head = `<tr class="row" tabindex="0" data-t="${esc(s.t)}"><td>${r.rank || "–"}</td>` +
+      `<td class="l"><span class="tk">${esc(s.t)}</span><span class="nm2" title="${esc(s.name)}">${esc(s.name)}</span></td>` +
+      `<td class="l">${esc(s.sector)}${r.sec_rank ? sub("#" + r.sec_rank + " in sector") : ""}</td>` +
+      `<td class="l"><span class="badge ${badge}"${tip ? ` title="${esc(tip)}"` : ""}>${label}</span>${fails}</td>` +
+      `<td>${money(s.spot, 2)}</td><td>${num(s.rsi14, 0)}</td><td>${pct(s.hv20, 0)}</td>`;
     if (r.status === "NO_QUOTE") {
-      return `<tr class="row" tabindex="0" data-t="${esc(s.t)}"><td>–</td><td>–</td><td class="l">${stock}</td><td class="l">${esc(s.sector)}</td>` +
-        `<td class="l"><span class="badge ${badge}">${label}</span></td><td>${money(s.spot, 2)}</td><td>${num(s.rsi14, 0)}</td><td>${pct(s.hv20, 0)}</td>` +
-        `<td colspan="${COLS.length - 8}" class="l muted">No usable call quotes ${DATA.rules.min_dte} to ${DATA.rules.max_dte} days out</td></tr>`;
+      return head + `<td colspan="${COLS.length - 7}" class="l muted">No usable call quotes ${DATA.rules.min_dte} to ${DATA.rules.max_dte} days out</td></tr>`;
     }
-    return `<tr class="row" tabindex="0" data-t="${esc(s.t)}"><td>${r.rank}</td><td>${r.sec_rank}</td><td class="l">${stock}</td><td class="l">${esc(s.sector)}</td>` +
-      `<td class="l"><span class="badge ${badge}">${label}</span>${fails}</td><td>${money(s.spot, 2)}</td><td>${num(s.rsi14, 0)}</td><td>${pct(s.hv20, 0)}</td>` +
-      `<td>${money(r.strike, 2)}</td><td>${pctS(r.mny, 1)}</td><td class="l">${esc(fmtDate(s.expiry))} <span class="muted">(${s.dte}d)</span></td>` +
-      `<td>${money(r.mid, 2)}</td><td>${fmt(r.delta, 2)}</td><td>${pct(r.ret, 2)}</td><td>${pct(r.aroi, 0)}</td><td>${pct(r.cushion, 1)}</td>` +
+    return head + `<td>${money(r.strike, 2)}${sub(vsPrice(r.mny))}</td><td class="l">${esc(fmtDate(s.expiry))}${sub(s.dte + " days")}</td>` +
+      `<td>${money(r.mid, 2)}</td><td>${fmt(r.delta, 2)}</td><td>${pct(r.ret, 2)}${sub(pct(r.aroi, 0) + " a year")}</td><td>${pct(r.cushion, 1)}</td>` +
       `<td>${money(r.netInv, 0)}</td></tr>`;
   }
 
@@ -256,7 +260,7 @@
     lastRows = rows;
     $("resultTitle").textContent = nPass === 1 ? "1 stock passes today" : `${nPass} stocks pass today`;
     $("resultNote").textContent = `Target delta ${fmt(tgt, 2)} · ${pool.length} of ${DATA.stocks.length} stocks in your sectors · showing ${rows.length}`;
-    const head = `<thead><tr>${COLS.map(([h, tip, c]) => `<th${c ? ' class="' + c + '"' : ""}${tip ? ' title="' + esc(tip) + '"' : ""}>${esc(h)}</th>`).join("")}</tr></thead>`;
+    const head = `<thead><tr>${COLS.map(([h, tip, c]) => `<th${c ? ' class="' + c + '"' : ""}${tip ? ' title="' + esc(tip) + '"' : ""}>${esc(h).split("\n").join("<br>")}</th>`).join("")}</tr></thead>`;
     let body = "";
     if (!rows.length) {
       const why = !pool.length ? "No sectors are selected." : P.show === "pass" ? "Nothing passes these rules today. Try “Passing and near misses”, or loosen a threshold." : "Nothing to show.";
@@ -317,10 +321,12 @@
   const curPf = () => PF.portfolios.find((p) => p.id === pfId) || PF.portfolios[0];
   const tiles = (el, list) => { el.innerHTML = list.map(([k, v, s, c]) => `<div class="tile"><div class="k">${esc(k)}</div><div class="v ${c || ""}">${esc(v)}</div><div class="s">${esc(s || "")}</div></div>`).join(""); };
   const table = (el, cols, rowsHtml, emptyMsg) => {
-    el.innerHTML = `<thead><tr>${cols.map(([h, c]) => `<th${c ? ' class="l"' : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>` +
+    el.innerHTML = `<thead><tr>${cols.map(([h, c, tip]) => `<th${c ? ' class="l"' : ""}${tip ? ' title="' + esc(tip) + '"' : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>` +
       (rowsHtml.length ? rowsHtml.join("") : `<tr><td colspan="${cols.length}" class="empty">${esc(emptyMsg)}</td></tr>`) + "</tbody>";
   };
-  const stockCell = (p) => `<td class="l"><span class="tk">${esc(p.t)}</span><span class="nm2">${esc(p.name)}</span></td><td class="l">${esc(p.sector)}</td>`;
+  const stockCell = (p, under) => `<td class="l"><span class="tk">${esc(p.t)}</span><span class="nm2" title="${esc(p.name)}">${esc(p.name)}</span></td>` +
+    `<td class="l">${esc(p.sector)}${under ? sub(under) : ""}</td>`;
+  const pull = (p) => (p.entry_status === "PASS_STRICT" ? "strict pullback" : "broad pullback");
 
   function renderPortfolio() {
     if (!PF || !PF.portfolios || !PF.portfolios.length) return;
@@ -336,13 +342,16 @@
       ["Open trades", String(s.n_open), `of ${pf.config.max_positions} slots`],
       ["Open profit / loss", moneyS(s.open_pnl), "marked at the last close", cls(s.open_pnl)],
     ]);
-    table($("openTable"), [["Stock", 1], ["Sector", 1], ["Opened", 1], ["Shares"], ["Bought at"], ["Strike"], ["Expiry", 1], ["Call sold at"], ["Stock now"],
-      ["Call now"], ["Breakeven"], ["Value"], ["Profit / loss"], ["%"], ["Most it can make"], ["Rank at entry", 1]],
-      pf.open.map((p) => `<tr>${stockCell(p)}<td class="l">${esc(fmtDate(p.entry_date))}</td><td>${fmt(p.shares, 0)}</td><td>${money(p.entry_spot, 2)}</td>` +
-        `<td>${money(p.strike, 2)}</td><td class="l">${esc(fmtDate(p.expiry))} <span class="muted">(${p.days_left}d)</span></td><td>${money(p.premium, 2)}</td>` +
-        `<td>${money(p.spot_now, 2)}</td><td>${money(p.call_now, 2)}</td><td>${money(p.breakeven, 2)}</td><td>${money(p.value)}</td>` +
-        `<td class="${cls(p.pnl)}">${moneyS(p.pnl)}</td><td class="${cls(p.pnl_pct)}">${pctS(p.pnl_pct, 2)}</td><td>${money(p.max_profit)}</td>` +
-        `<td class="l">#${p.entry_rank} <span class="muted">(${p.entry_status === "PASS_STRICT" ? "strict" : "broad"}; #${p.entry_sec_rank} in sector)</span></td></tr>`),
+    table($("openTable"), [["Stock", 1], ["Sector", 1, "With the stock's rank on the day it was bought"], ["Opened", 1],
+      ["Bought at", 0, "Share price paid, and the price now"], ["Call", 1, "The call that was sold: strike and expiry"],
+      ["Call sold at", 0, "Price received per share, and what the call costs now"], ["Breakeven"], ["Value", 0, "Shares less the call, at the last close"],
+      ["Profit / loss"], ["Most it can make", 0, "Profit if the shares are called away at expiry"]],
+      pf.open.map((p) => `<tr>${stockCell(p, "#" + p.entry_rank + " at entry, " + pull(p))}` +
+        `<td class="l">${esc(fmtDate(p.entry_date))}${sub(fmt(p.shares, 0) + " shares")}</td>` +
+        `<td>${money(p.entry_spot, 2)}${sub("now " + money(p.spot_now, 2))}</td>` +
+        `<td class="l">${money(p.strike, 2)} call${sub(fmtDate(p.expiry) + ", " + p.days_left + (p.days_left === 1 ? " day left" : " days left"))}</td>` +
+        `<td>${money(p.premium, 2)}${sub("now " + money(p.call_now, 2))}</td><td>${money(p.breakeven, 2)}</td><td>${money(p.value)}</td>` +
+        `<td class="${cls(p.pnl)}">${moneyS(p.pnl)}${sub(pctS(p.pnl_pct, 2))}</td><td>${money(p.max_profit)}</td></tr>`),
       "No open paper trades. New ones open when a stock passes the default rules.");
     const log = (pf.log || []).slice(-10).reverse();
     $("activity").innerHTML = log.length ? log.map((d) => `<div class="day"><div class="d">${esc(fmtDate(d.date, true))}</div><ul>${d.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>`).join("")
@@ -357,11 +366,14 @@
       ["Days tracked", String(s.days), `since ${fmtDate(pf.start_date, true)}`],
     ]);
     const nextExp = pf.open.map((p) => p.expiry).sort()[0];
-    table($("closedTable"), [["Stock", 1], ["Sector", 1], ["Opened", 1], ["Closed", 1], ["Shares"], ["Bought at"], ["Strike"], ["Call sold at"], ["Exit price"],
-      ["Result", 1], ["Profit / loss"], ["Return"], ["Stock alone"]],
-      pf.closed.slice().reverse().map((p) => `<tr>${stockCell(p)}<td class="l">${esc(fmtDate(p.entry_date, true))}</td><td class="l">${esc(fmtDate(p.exit_date, true))}</td>` +
-        `<td>${fmt(p.shares, 0)}</td><td>${money(p.entry_spot, 2)}</td><td>${money(p.strike, 2)}</td><td>${money(p.premium, 2)}</td><td>${money(p.exit_spot, 2)}</td>` +
-        `<td class="l">${esc(p.result)}</td><td class="${cls(p.pnl)}">${moneyS(p.pnl)}</td><td class="${cls(p.ret_pct)}">${pctS(p.ret_pct, 2)}</td>` +
+    table($("closedTable"), [["Stock", 1], ["Sector", 1], ["Held", 1], ["Shares"], ["Bought at", 0, "Share price paid, and the closing price on the expiry day"],
+      ["Call", 1, "The call that was sold: strike, and the price received per share"], ["Result", 1], ["Profit / loss"],
+      ["Stock alone", 0, "What the shares alone returned over the same days"]],
+      pf.closed.slice().reverse().map((p) => `<tr>${stockCell(p, pull(p))}` +
+        `<td class="l">${esc(fmtDate(p.entry_date, true))}${sub("to " + fmtDate(p.exit_date, true))}</td><td>${fmt(p.shares, 0)}</td>` +
+        `<td>${money(p.entry_spot, 2)}${sub("ended at " + money(p.exit_spot, 2))}</td>` +
+        `<td class="l">${money(p.strike, 2)} call${sub("sold at " + money(p.premium, 2))}</td>` +
+        `<td class="l">${esc(p.result)}</td><td class="${cls(p.pnl)}">${moneyS(p.pnl)}${sub(pctS(p.ret_pct, 2))}</td>` +
         `<td class="${cls(p.stock_ret_pct)}">${pctS(p.stock_ret_pct, 2)}</td></tr>`),
       nextExp ? `No closed trades yet. The first open trades expire on ${fmtDate(nextExp, true)}.` : "No closed trades yet.");
     renderChart(pf);
