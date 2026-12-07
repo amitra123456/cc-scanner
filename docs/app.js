@@ -39,7 +39,7 @@
       style: DATA.default_strike_style, customDelta: 0.55, off: [], show: "pass", view: "all", pullback: "either",
       strict_rsi: r.strict_rsi, max_hv20: r.max_hv20, min_quality: r.min_quality, max_spread_pct: r.max_spread_pct,
       min_open_interest: r.min_open_interest, min_iv_pct: r.min_iv_pct, iv_above_vix: true, earnings: true,
-      hide_wide: false, hide_monthly: false,
+      green_only: false, hide_wide: false, hide_monthly: false,
     };
   }
   const RULE_KEYS = ["pullback", "strict_rsi", "max_hv20", "min_quality", "max_spread_pct", "min_open_interest", "min_iv_pct", "iv_above_vix", "earnings"];
@@ -180,11 +180,12 @@
   }
   const NUM = { pRsi: "strict_rsi", pHv: "max_hv20", pQual: "min_quality", pSpread: "max_spread_pct", pOi: "min_open_interest", pIv: "min_iv_pct" };
   const SEL = { pShow: "show", pView: "view", pPullback: "pullback" };
-  const CHK = { pIvVix: "iv_above_vix", pEarn: "earnings", pHideWide: "hide_wide", pHideMonthly: "hide_monthly" };
+  const CHK = { pIvVix: "iv_above_vix", pEarn: "earnings", pGreenOnly: "green_only", pHideWide: "hide_wide", pHideMonthly: "hide_monthly" };
 
   function compute() {
     const tgt = targetDelta(P);
     const pool = DATA.stocks.filter((s) => !P.off.includes(s.sector) &&
+      !(P.green_only && !(ok(s.chg_1d) && s.chg_1d > 0)) &&
       !(P.hide_wide && (s.note || []).includes("wide spread")) && !(P.hide_monthly && (s.note || []).includes("monthly options only")));
     const rows = [], none = [];
     pool.forEach((s) => { const r = evaluate(s, tgt, P); if (r) rows.push(r); else none.push({ s, t: s.t, sector: s.sector, status: "NO_QUOTE", failed: [] }); });
@@ -211,7 +212,7 @@
       `<td class="l"><span class="tk">${esc(s.t)}</span><span class="nm2" title="${esc(s.name)}">${esc(s.name)}</span></td>` +
       `<td class="l">${esc(s.sector)}${r.sec_rank ? sub("#" + r.sec_rank + " in sector") : ""}</td>` +
       `<td class="l"><span class="badge ${badge}"${tip ? ` title="${esc(tip)}"` : ""}>${label}</span>${fails}</td>` +
-      `<td>${money(s.spot, 2)}</td><td>${num(s.rsi14, 0)}</td><td>${pct(s.hv20, 0)}</td>`;
+      `<td>${money(s.spot, 2)}${ok(s.chg_1d) ? `<span class="sub2 ${cls(s.chg_1d)}">${esc(pctS(s.chg_1d, 2))}</span>` : ""}</td><td>${num(s.rsi14, 0)}</td><td>${pct(s.hv20, 0)}</td>`;
     if (r.status === "NO_QUOTE") {
       return head + `<td colspan="${COLS.length - 7}" class="l muted">No usable call quotes ${DATA.rules.min_dte} to ${DATA.rules.max_dte} days out</td></tr>`;
     }
@@ -299,8 +300,9 @@
     return [
       ["Stocks", `${DATA.universe_size} large U.S. stocks with active options, across ${DATA.sectors.length} S&P sectors.` +
         (p.off.length ? ` ${on} of the ${DATA.sectors.length} sectors ${on === 1 ? "is" : "are"} switched on.` : "") +
+        (p.green_only ? " Only stocks up on the day (1-day change above 0%) are shown." : "") +
         (p.hide_wide ? " Stocks with wide option spreads are left out." : "") + (p.hide_monthly ? " Stocks with monthly options only are left out." : ""),
-        p.off.length > 0 || p.hide_wide || p.hide_monthly],
+        p.off.length > 0 || p.green_only || p.hide_wide || p.hide_monthly],
       ["Expiry", `The listed expiry closest to ${r.target_dte} days away, between ${r.min_dte} and ${r.max_dte} days.`, false],
       ["Strike", `The call whose delta is closest to ${fmt(tgt, 2)}` + (p.style === "custom" ? ", a target you set yourself." :
         `. That is today's target for a ${DATA.gauge.regime} market under the “${style}” strike style.`), p.style !== d.style],
