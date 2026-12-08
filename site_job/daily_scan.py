@@ -31,6 +31,47 @@ CFG = json.loads((HERE / "config.json").read_text())
 RULES = CFG["rules"]
 OUT = ROOT / "docs" / "data"
 
+SECTOR_ETFS = {
+    "Information Technology": "XLK",
+    "Financials": "XLF",
+    "Energy": "XLE",
+    "Health Care": "XLV",
+    "Industrials": "XLI",
+    "Consumer Discretionary": "XLY",
+    "Communication Services": "XLC",
+    "Consumer Staples": "XLP",
+    "Materials": "XLB",
+    "Utilities": "XLU",
+    "Real Estate": "XLRE",
+}
+
+
+def fetch_sector_sentiment() -> dict:
+    """Compute 3M relative strength vs SPY (rank 1-11) and EMA50/200 trend for all 11 SPDR sector ETFs."""
+    tickers = list(SECTOR_ETFS.values()) + ["SPY"]
+    try:
+        raw = yf.download(tickers, period="1y", progress=False, auto_adjust=True)["Close"].ffill()
+        spy_3m = (raw["SPY"].iloc[-1] / raw["SPY"].iloc[-64] - 1.0) * 100.0 if len(raw) >= 64 else 0.0
+        tmp = {}
+        for sec, etf in SECTOR_ETFS.items():
+            if etf not in raw.columns or len(raw[etf].dropna()) < 64:
+                continue
+            s = raw[etf].dropna()
+            px = float(s.iloc[-1])
+            e50 = float(s.ewm(span=50, adjust=False).mean().iloc[-1])
+            e200 = float(s.ewm(span=200, adjust=False).mean().iloc[-1])
+            ret_3m = (px / float(s.iloc[-64]) - 1.0) * 100.0
+            rs_3m = ret_3m - spy_3m
+            trend = "Bullish" if (px > e50 and px > e200) else ("Pullback" if (px < e50 and px < e200) else "Neutral")
+            tmp[sec] = {"etf": etf, "rs_3m": round(rs_3m, 1), "trend": trend}
+        ranked = sorted(tmp.items(), key=lambda kv: kv[1]["rs_3m"], reverse=True)
+        for rank_i, (sec, meta) in enumerate(ranked, 1):
+            meta["rs_rank"] = rank_i
+            meta["tier"] = "Leading" if rank_i <= 4 else ("Neutral" if rank_i <= 7 else "Lagging")
+        return tmp
+    except Exception:
+        return {}
+
 
 def _num(x, nd=4):
     try:
@@ -54,6 +95,11 @@ def fetch_stock(symbol: str, as_of: dt.date) -> dict:
     spot = float(close.iloc[-1])
     hv20 = _compute_hv(close, 20)
     ema50 = float(close.ewm(span=50, adjust=False).mean().iloc[-1])
+    # 120-trading-day (~6M) daily swing Fibonacci retracement from swing high to swing low
+    win = hist.iloc[-120:] if len(hist) >= 120 else hist
+    sh = float(win["High"].max())
+    sl = float(win["Low"].min())
+    fib120 = _num(((sh - spot) / (sh - sl)) * 100.0, 1) if sh > sl else None
     info = tk.info or {}
     fund_passed, fmeta = _evaluate_fundamentals(info, spot)
     next_earn = _get_next_earnings_date(tk)
@@ -61,7 +107,7 @@ def fetch_stock(symbol: str, as_of: dt.date) -> dict:
     out = {
         "t": symbol, "name": info.get("shortName") or symbol, "sector": SP_SECTOR.get(symbol, fmeta["Sector"]),
         "spot": _num(spot, 2), "rsi14": _compute_rsi(close, 14), "hv20": hv20, "ema50": _num(ema50, 2),
-        "below_ema50": bool(spot < ema50),
+        "below_ema50": bool(spot < ema50), "fib120": fib120,
         "chg_1d": _num((spot / float(close.iloc[-2]) - 1) * 100, 2),
         "chg_1m": _num((spot / float(close.iloc[-22]) - 1) * 100, 1),
         "next_earnings": next_earn.isoformat() if next_earn else None,
@@ -223,6 +269,7 @@ def main() -> int:
             return None
 
     irx, spy_adj = last_close("^IRX"), last_close("SPY")
+    sec_sent = fetch_sector_sentiment()
     options = strike_options(g.simple_score)
     default_delta = next(o["delta"] for o in options if o["style"] == DEFAULT_STRIKE_STYLE)
     picks = rank([r for r in (evaluate(s, default_delta, vix) for s in stocks) if r])
@@ -233,6 +280,7 @@ def main() -> int:
         "gauge": {"score": g.simple_score, "regime": g.simple_regime, "blog_guidance": g.simple_guidance,
                   "smart_score": g.smart_vol_score, "smart_regime": g.smart_vol_regime,
                   "telemetry": g.telemetry},
+        "sector_sentiment": sec_sent,
         "strike_styles": options, "default_strike_style": DEFAULT_STRIKE_STYLE,
         "regime_bands": REGIME_BANDS, "strike_table": strike_table(),
         "rules": RULES, "sectors": list(UNIVERSE_100), "universe_size": len(DEFAULT_UNIVERSE),
