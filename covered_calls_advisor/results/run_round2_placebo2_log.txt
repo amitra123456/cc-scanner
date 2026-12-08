@@ -1,6 +1,0 @@
-C1_placebo_05            CAGR   2.62%  maxDD  -24.0%  calls 1780  avg positions 17.3 [223s]
-C1_placebo_06            CAGR   3.80%  maxDD  -20.2%  calls 1760  avg positions 17.3 [213s]
-C1_placebo_07            CAGR   2.97%  maxDD  -18.5%  calls 1760  avg positions 17.2 [212s]
-C1_placebo_08            CAGR   3.68%  maxDD  -27.2%  calls 1763  avg positions 17.3 [211s]
-C1_placebo_09            CAGR   4.30%  maxDD  -23.0%  calls 1767  avg positions 17.2 [220s]
-total done
