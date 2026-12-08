@@ -183,3 +183,73 @@ Every control below re-evaluates all 100 stocks live in the browser without need
 | **Hide stocks with wide option spreads** | OFF | Excludes Tier-B tickers historically prone to wider spreads. | Turn **ON** if trading larger size or wanting instant midpoint fills. |
 | **Hide stocks with monthly options only** | OFF | Excludes stocks without weekly expirations. | Turn **ON** if you only want weekly-optionable names. |
 | **Reset to the default rules** | Button | Restores all thresholds & checkboxes to the audited defaults. | Quick reset after experimenting. |
+
+---
+
+## 5. Exact Formulas & Calculations (Auditable Reference)
+
+Every number displayed on https://csp-nirvana.vercel.app/cc-scanner is computed causally using these exact formulas (per 1 contract = 100 shares, `$0.67` commission):
+
+- **Call Midpoint**: $\text{Mid} = \frac{\text{Bid} + \text{Ask}}{2}$ (falls back to `lastPrice` only if Bid/Ask is 0).
+- **Bid/Ask Spread %**: $\text{Spread\%} = \frac{\text{Ask} - \text{Bid}}{\text{Mid}} \times 100$
+- **Net Investment (Capital at Risk / Max Loss)**:
+  $$\text{NetInv} = (\text{Spot} - \text{Mid}) \times 100 + 0.67$$
+- **Max Profit if Called at Expiry**:
+  $$\text{MaxProfit} = (\text{Mid} \times 100 - 0.67) + (\text{Div} \times 100) + (\text{Strike} - \text{Spot}) \times 100$$
+  *(where `Div` is included only if an announced ex-dividend date falls strictly between `as_of` and `expiry`)*
+- **Return if Called & Annualized ROI**:
+  $$\text{Ret\%} = \frac{\text{MaxProfit}}{\text{NetInv}} \times 100, \qquad \text{AROI\%} = \text{Ret\%} \times \frac{365}{\text{DTE}}$$
+- **Ranking Score (`Yld/Vol`)**:
+  $$\text{Yld/Vol} = \frac{\text{Delta} \times \text{AROI\%}}{\text{HV20\%}}$$
+- **Breakeven & Downside Cushion**:
+  $$\text{Breakeven} = \text{Spot} - \text{Mid} - \text{Div}, \qquad \text{Cushion\%} = \frac{\text{Mid}}{\text{Spot}} \times 100$$
+- **20-Day Realized Volatility (`HV20%`)**: $\text{std}\!\left(\ln\frac{C_t}{C_{t-1}},\; 20\right) \times \sqrt{252} \times 100$
+- **120-Day Daily Swing Fib Retracement (`fib120%`)**:
+  $$\text{Fib120\%} = \frac{\text{High}_{120} - \text{Spot}}{\text{High}_{120} - \text{Low}_{120}} \times 100$$
+- **3-Month Sector Relative Strength (`RS 3M`)**:
+  $$\text{RS}_{3\text{M}} = \left(\frac{\text{ETF}_t}{\text{ETF}_{t-63}} - 1\right) - \left(\frac{\text{SPY}_t}{\text{SPY}_{t-63}} - 1\right)$$
+
+---
+
+## 6. Live Position Management, Rolling & Repair Playbook
+
+*(Note: The website's automated paper portfolios mechanically hold every trade to expiry with no rolls so the baseline record is 100% rules-based. For live discretionary execution, follow these 4 scenarios:)*
+
+1. **Scenario A — Closes ITM at Expiry (Assigned)**:
+   - Shares are called away at the strike for max profit. Cash settles and returns to T-bills/money market until the next qualifying pullback.
+2. **Scenario B — Closes OTM at Expiry (Shares Kept / Underwater)**:
+   - **Check thesis first**: If the company had a fundamental break (guidance cut, fraud, M&A collapse), exit the shares rather than "hoping" back to breakeven.
+   - **Repair roll (if thesis intact)**: Wait for a green bounce day, then sell the next **14-DTE call** (`~0.50Δ` or near your net cost basis) so cumulative call credits reduce your breakeven. Avoid selling calls far below your net cost basis unless you intentionally want to exit.
+3. **Scenario C — Early Assignment Before Ex-Dividend**:
+   - On the trading day prior to an ex-dividend date, check the **remaining extrinsic (time) value** in your short call:
+     - If `Remaining Time Value < Dividend Amount`, expect early assignment (the call buyer exercises to capture the dividend). You keep the full option premium + intrinsic gain immediately at a higher annualized ROI.
+4. **Scenario D — Early Profit Take (Optional)**:
+   - If the call decays to `<= $0.10` (or `>= 85%` of max profit) with `<= 3 DTE` remaining, you can buy-to-close the call and sell the shares (or let it expire) to eliminate weekend gap risk and recycle capital early.
+
+---
+
+## 7. Portfolio Risk Management & Account Setup
+
+- **Equal Dollar Sizing**: Allocate **10% of portfolio per slot** (up to 10 concurrent positions), rounded down to whole 100-share lots. Never size by fixed 1-contract lots across wildly different share prices.
+- **Sector Diversification**: Maximum **1 position per S&P GICS sector** (use *One per sector* view) to prevent correlated sector drawdowns.
+- **No Margin**: 100% cash-secured Buy/Write orders only. Idle cash stays in 13-week T-bills or a money-market sweep fund.
+- **Tax Efficiency (IRA Preferred)**: Because 14-DTE covered calls frequently generate short-term capital gains and non-qualified call-aways, a **Traditional or Roth IRA** avoids short-term tax drag (Jeff Partlow's Edge #11).
+
+---
+
+## 8. Daily 10-Minute Live Trading Routine
+
+1. **Check Market Gauge** (after 4:10 PM ET close or next morning after 10:00 AM ET once live spreads tighten): Note the regime and target Delta (`0.55Δ` normal, `0.68–0.75Δ` bearish).
+2. **Review Passing Picks**: Start with default rules on https://csp-nirvana.vercel.app/cc-scanner (`PASS_STRICT` first). Optionally toggle **`120d Fib >= 57%`**, **`Leading sectors only`**, **`Skip lone-wolf dips`**, or **`Green days only`** to focus on the highest-conviction setups.
+3. **2-Minute Human Check**: Click each finalist row to inspect `FundFlags`, `PEG`, `120d Fib`, `Sector sentiment`, and check the latest 5 news headlines (confirm temporary dip, not broken thesis).
+4. **Verify Live Quotes & Enter Limit Order**: Check live Bid/Ask in your brokerage (Yahoo Finance is 15-min delayed). Enter a **simultaneous Buy/Write net-debit limit order** at or slightly better than midpoint. If it does not fill, walk away — never chase with market orders.
+5. **Log the Trade**: Record entry date, shares, stock price, strike, expiry, call credit, IV, VIX, and regime in your trade log (`trade_logger.py`) so realized AROI and win rate stay auditable.
+
+---
+
+## 9. Known Risks, Failure Modes & Audit Limitations
+
+- **Uncapped Downside Risk**: A covered call only cushions a fall by the call premium (`~2%–5%`). A sudden `-20%` gap-down hits the stock holder directly. Strict `HV20 < 45%`, `No Earnings`, and `14 DTE` shrink this tail (`-5.1%` to `-5.8%` worst in 2024–2026 OPRA), but cannot eliminate black-swan gaps.
+- **Prolonged Bear Market Risk**: Our real OPRA dataset (Mar 2024 – Nov 2026) included sharp pullbacks (Apr 2025, late 2026) but **no multi-quarter 2008/2022 bear market**. In a sustained bear market, the Market Gauge (`< 1.50`) forces `0.75Δ` ITM strikes or cash.
+- **Unbacktested Fundamental Filters**: `Fund6` (ROE, FCF, D/E, growth, analyst target/rating) and `PEG` rely on current Yahoo Finance snapshots (point-in-time historical fundamentals are unavailable via Yahoo) and are **not** historically backtested — treat them as common-sense quality guardrails, not proven statistical alpha.
+- **Data Source Limits**: Yahoo Finance option quotes are 15-minute delayed and can be empty right after the 9:30 AM open; the automated daily scan runs after the 4:10 PM ET close (`daily-scan.yml`). Always verify live quotes, earnings dates, and ex-dividend dates in your broker before trading.
