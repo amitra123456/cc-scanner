@@ -8,6 +8,12 @@
     "min_iv_pct": 20.0,
     "max_hv20": 45.0,
     "min_quality": 5,
+    "max_peg": 2.5,
+    "peg_sectors": [
+      "Information Technology",
+      "Communication Services",
+      "Consumer Discretionary"
+    ],
     "strict_rsi": 40.0,
     "broad_rsi": 45.0,
     "commission_per_contract": 0.67

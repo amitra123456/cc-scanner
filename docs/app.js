@@ -37,12 +37,12 @@
     const r = DATA.rules;
     return {
       style: DATA.default_strike_style, customDelta: 0.55, off: [], show: "pass", view: "all", pullback: "either",
-      strict_rsi: r.strict_rsi, max_hv20: r.max_hv20, min_quality: r.min_quality, max_spread_pct: r.max_spread_pct,
+      strict_rsi: r.strict_rsi, max_hv20: r.max_hv20, min_quality: r.min_quality, max_peg: r.max_peg, max_spread_pct: r.max_spread_pct,
       min_open_interest: r.min_open_interest, min_iv_pct: r.min_iv_pct, iv_above_vix: true, earnings: true,
       green_only: false, hide_wide: false, hide_monthly: false,
     };
   }
-  const RULE_KEYS = ["pullback", "strict_rsi", "max_hv20", "min_quality", "max_spread_pct", "min_open_interest", "min_iv_pct", "iv_above_vix", "earnings"];
+  const RULE_KEYS = ["pullback", "strict_rsi", "max_hv20", "min_quality", "max_peg", "max_spread_pct", "min_open_interest", "min_iv_pct", "iv_above_vix", "earnings"];
 
   function targetDelta(p) {
     if (p.style === "custom") return p.customDelta;
@@ -77,16 +77,19 @@
     const ev = delta * aroi;
     const yldVol = hv20 > 0 ? ev / hv20 : 0;
     const earnKnown = !!s.next_earnings;
+    const pegApplies = (rules.peg_sectors || []).includes(s.sector);
+    const pegOk = pegApplies ? (ok(s.peg) && s.peg > 0 && s.peg <= p.max_peg) : true;
     const g = {
       earnings: p.earnings ? earnKnown && s.next_earnings > s.expiry : true,
       liquidity: oi >= p.min_open_interest && spread <= p.max_spread_pct,
       iv: ivPct >= p.min_iv_pct && (!p.iv_above_vix || ivPct > vix),
       quality: s.fund6 >= p.min_quality,
+      peg: pegOk,
       vol: ok(hv20) && hv20 < p.max_hv20,
     };
     const strict = ok(s.rsi14) && s.rsi14 < p.strict_rsi;
     const broad = !!s.below_ema50 && ok(s.rsi14) && s.rsi14 < rules.broad_rsi;
-    const base = g.earnings && g.liquidity && g.iv && g.vol && g.quality;
+    const base = g.earnings && g.liquidity && g.iv && g.vol && g.quality && g.peg;
     const failed = Object.keys(g).filter((x) => !g[x]);
     let status;
     if (p.pullback === "none") status = base ? (strict ? "PASS_STRICT" : broad ? "PASS_BROAD" : "PASS") : failed.length === 1 ? "NEAR_MISS" : "SKIP";
@@ -178,7 +181,7 @@
     const changed = RULE_KEYS.some((k) => P[k] !== d[k]) || P.style !== d.style;
     $("paramsNote").textContent = changed ? "· changed from the default rules" : "";
   }
-  const NUM = { pRsi: "strict_rsi", pHv: "max_hv20", pQual: "min_quality", pSpread: "max_spread_pct", pOi: "min_open_interest", pIv: "min_iv_pct" };
+  const NUM = { pRsi: "strict_rsi", pHv: "max_hv20", pQual: "min_quality", pPeg: "max_peg", pSpread: "max_spread_pct", pOi: "min_open_interest", pIv: "min_iv_pct" };
   const SEL = { pShow: "show", pView: "view", pPullback: "pullback" };
   const CHK = { pIvVix: "iv_above_vix", pEarn: "earnings", pGreenOnly: "green_only", pHideWide: "hide_wide", pHideMonthly: "hide_monthly" };
 
@@ -192,7 +195,7 @@
     return { tgt, pool, ranked: rankRows(rows), none };
   }
 
-  const FAIL_WORD = { earnings: "earnings", liquidity: "liquidity", iv: "option volatility", quality: "quality", vol: "stock volatility", pullback: "no pullback" };
+  const FAIL_WORD = { earnings: "earnings", liquidity: "liquidity", iv: "option volatility", quality: "quality", peg: "PEG", vol: "stock volatility", pullback: "no pullback" };
   const COLS = [
     ["#", "Rank in the whole list"], ["Stock", "", "l"], ["Sector", "With the stock's rank inside its sector", "l"], ["Status", "", "l"],
     ["Price", "Last close"], ["RSI", "14-day RSI"], ["Vol 20d", "20-day realised volatility, annualised"],
@@ -228,10 +231,13 @@
     const earnTxt = !s.next_earnings ? "Next earnings date unknown" : `Next earnings ${esc(fmtDate(s.next_earnings, true))}` +
       (s.expiry ? (s.next_earnings > s.expiry ? ", after expiry" : ", on or before expiry") : "");
     const pullTxt = `RSI ${num(s.rsi14, 1)}; price ${s.below_ema50 ? "below" : "above"} its 50-day average (${money(s.ema50, 2)})`;
-    const facts = [["1 day", pctS(s.chg_1d, 2)], ["1 month", pctS(s.chg_1m, 1)], ["Analyst target vs price", pctS(s.upside, 1)], ["Forward P/E", num(s.fwd_pe, 1)]];
+    const facts = [["1 day", pctS(s.chg_1d, 2)], ["1 month", pctS(s.chg_1m, 1)], ["Analyst target vs price", pctS(s.upside, 1)], ["Forward P/E", num(s.fwd_pe, 1)], ["PEG", num(s.peg, 2)]];
+    const pegApplies = (R.peg_sectors || []).includes(s.sector);
+    const pegTxt = pegApplies ? `PEG ${num(s.peg, 2)} (must be > 0 and <= ${num(P.max_peg, 1)} for ${esc(s.sector)})` : `PEG not used for ${esc(s.sector)}`;
     let checks;
     if (r.status === "NO_QUOTE") {
       checks = chk(s.fund6 >= P.min_quality, `Quality ${s.fund6} of 6 (minimum ${P.min_quality})${missing.length ? "; misses " + esc(missing.join(", ")) : ""}`) +
+        chk(pegApplies ? (ok(s.peg) && s.peg > 0 && s.peg <= P.max_peg) : true, pegTxt, !pegApplies) +
         chk(ok(s.hv20) && s.hv20 < P.max_hv20, `20-day volatility ${pct(s.hv20, 1)} (must be below ${P.max_hv20}%)`) + chk(false, pullTxt, true);
     } else {
       const g = r.gates;
@@ -239,6 +245,7 @@
         chk(g.liquidity, `Open interest ${fmt(r.oi, 0)} (minimum ${P.min_open_interest}); bid/ask spread ${pct(r.spread, 1)} of the premium (maximum ${P.max_spread_pct}%)`) +
         chk(g.iv, `Option volatility ${pct(r.iv, 1)} (minimum ${P.min_iv_pct}%${P.iv_above_vix ? ", and above the VIX at " + num(DATA.vix, 1) : ""})`) +
         chk(g.quality, `Quality ${s.fund6} of 6 (minimum ${P.min_quality})${missing.length ? "; misses " + esc(missing.join(", ")) : ""}`) +
+        chk(g.peg, pegTxt, !pegApplies) +
         chk(g.vol, `20-day volatility ${pct(s.hv20, 1)} (must be below ${P.max_hv20}%)`) +
         chk(r.strict || (r.broad && P.pullback !== "strict"), `${pullTxt}. Strict: RSI below ${P.strict_rsi}. Broad: below the average and RSI below ${R.broad_rsi}`, P.pullback === "none");
       facts.unshift(["Bid / ask", `${money(r.bid, 2)} / ${money(r.ask, 2)}`], ["Breakeven", money(r.breakeven, 2)],
@@ -313,6 +320,8 @@
         p.min_iv_pct !== d.min_iv_pct || p.iv_above_vix !== d.iv_above_vix],
       ["Quality", `At least ${p.min_quality} of 6 checks: profitability, cash flow, debt, growth, an analyst price target at least 10% above the price, and an analyst rating of buy or better.`,
         p.min_quality !== d.min_quality],
+      ["PEG (Tech & Growth only)", `Positive PEG of at most ${num(p.max_peg, 1)} for ${(r.peg_sectors || []).join(", ")}. Not used for other sectors (banks, energy, healthcare, industrials, etc.).`,
+        p.max_peg !== d.max_peg],
       ["Stock volatility", `20-day volatility below ${p.max_hv20}%.`, p.max_hv20 !== d.max_hv20],
       ["Pullback", pull, p.pullback !== d.pullback || (p.pullback !== "none" && p.strict_rsi !== d.strict_rsi), pullMore],
       ["Ranking", `Strict pullbacks first, then broad${p.pullback === "none" ? ", then stocks with no pullback" : ""}. Within each group, by score: delta × annualised return if called ÷ 20-day volatility. ` +
@@ -449,7 +458,7 @@
     const r = DATA.rules, cfg = pc.config, n = cfg.max_positions;
     const styleO = DATA.strike_styles.find((o) => o.style === cfg.strike_style) || DATA.strike_styles[0];
     const rules = rulesFor(Object.assign(defaults(), { style: styleO.style }));
-    const checks = ["Earnings", "Liquidity", "Option volatility", "Quality", "Stock volatility", "Pullback"].map((k) => rules.find((x) => x[0] === k)).filter(Boolean);
+    const checks = ["Earnings", "Liquidity", "Option volatility", "Quality", "PEG (Tech & Growth only)", "Stock volatility", "Pullback"].map((k) => rules.find((x) => x[0] === k)).filter(Boolean);
     const steps = [
       ["Read the market.", `The 0-to-6 gauge gives the regime, and the regime gives the target delta under the “${styleO.name.split(":")[0]}” strike style, as in the table above. ` +
         `Today the regime is ${DATA.gauge.regime} and the target is ${fmt(styleO.delta, 2)}.`],

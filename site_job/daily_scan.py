@@ -68,6 +68,7 @@ def fetch_stock(symbol: str, as_of: dt.date) -> dict:
         "ex_div": ex_div.isoformat() if ex_div else None, "div": _num(qtr_div, 3),
         "fund6": int(fund_passed), "fund_flags": fmeta["FundFlags"], "upside": fmeta["Upside%"],
         "rating": fmeta["Rating"], "fwd_pe": fmeta["FwdPE"],
+        "peg": _num(info.get("pegRatio") if info.get("pegRatio") is not None else info.get("trailingPegRatio"), 2),
         "note": [n for n, on in (("wide spread", symbol in TIER_B), ("monthly options only", symbol in MONTHLY_ONLY)) if on],
         "expiry": None, "dte": None, "chain": [],
     }
@@ -125,19 +126,24 @@ def evaluate(s: dict, target_delta: float, vix: float, rules: dict = RULES) -> d
     ev = delta * aroi
     yld_vol = ev / hv20 if hv20 > 0 else 0.0
     no_earn = bool(s.get("next_earnings")) and s["next_earnings"] > s["expiry"]     # unknown date does not pass
+    peg_sectors = set(rules.get("peg_sectors") or [])
+    peg_applies = s["sector"] in peg_sectors
+    peg_val = s.get("peg")
+    peg_ok = (peg_val is not None and 0 < peg_val <= rules["max_peg"]) if peg_applies else True
     g = {
         "earnings": no_earn,
         "liquidity": oi >= rules["min_open_interest"] and spread <= rules["max_spread_pct"],
         "iv": iv_pct > vix and iv_pct >= rules["min_iv_pct"],
         "quality": s["fund6"] >= rules["min_quality"],
+        "peg": peg_ok,
         "vol": hv20 < rules["max_hv20"],
     }
     strict = s["rsi14"] < rules["strict_rsi"]
     broad = s["below_ema50"] and s["rsi14"] < rules["broad_rsi"]
     opt_ok = g["earnings"] and g["liquidity"] and g["iv"]
-    if opt_ok and g["vol"] and g["quality"] and strict:
+    if opt_ok and g["vol"] and g["quality"] and g["peg"] and strict:
         status = "PASS_STRICT"
-    elif opt_ok and g["vol"] and g["quality"] and broad:
+    elif opt_ok and g["vol"] and g["quality"] and g["peg"] and broad:
         status = "PASS_BROAD"
     elif g["vol"] and (strict or broad):
         status = "NEAR_MISS"
