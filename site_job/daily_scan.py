@@ -313,8 +313,17 @@ def main() -> int:
                           for r in picks if r["status"] in ("PASS_STRICT", "PASS_BROAD")],
         "stocks": stocks,
     }
+    def _clean_json(obj):
+        if isinstance(obj, float):
+            return None if (math.isnan(obj) or math.isinf(obj)) else obj
+        if isinstance(obj, dict):
+            return {k: _clean_json(v) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [_clean_json(v) for v in obj]
+        return obj
+
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "latest.json").write_text(json.dumps(doc, separators=(",", ":")))
+    (OUT / "latest.json").write_text(json.dumps(_clean_json(doc), separators=(",", ":"), allow_nan=False))
     n_pass = len(doc["default_picks"])
     print(f"wrote latest.json ({(OUT / 'latest.json').stat().st_size/1024:.0f} KB); regime {g.simple_regime} "
           f"({g.simple_score:.2f}), default delta {default_delta}, passing picks {n_pass}")
