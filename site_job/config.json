@@ -3,7 +3,7 @@
     "min_dte": 10,
     "max_dte": 21,
     "target_dte": 14,
-    "min_open_interest": 150,
+    "min_open_interest": 50,
     "max_spread_pct": 10.0,
     "min_iv_pct": 20.0,
     "max_hv20": 45.0,

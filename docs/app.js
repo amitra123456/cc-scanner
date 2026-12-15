@@ -23,7 +23,7 @@
   const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
   let DATA = null, PF = null, P = null, pfId = null, openRow = null, check = null;
-  const LS_KEY = "ccscanner.params.v3";
+  const LS_KEY = "ccscanner.params.v4";
   const STATUS = {
     PASS_STRICT: ["Pass · strict", "b-good", "Passes every rule, with a strict pullback"], PASS_BROAD: ["Pass · broad", "b-good", "Passes every rule, with a broad pullback"],
     PASS: ["Pass", "b-good", "Passes every rule"],

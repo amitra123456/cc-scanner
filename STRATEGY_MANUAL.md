@@ -75,7 +75,7 @@ No heuristic `0–100` score is used for qualification (our real OPRA audit prov
 | # | Gate | Exact Default Condition | Purpose |
 |---|---|---|---|
 | **1** | **No Earnings** | Next earnings date is known **and** `next_earnings > expiry` | Avoids binary overnight earnings gaps (unknown date fails) |
-| **2** | **Option Liquidity** | `Open Interest >= 150` **and** `(Ask − Bid) / Mid <= 10.0%` | Minimizes bid/ask slippage on buy/write fills |
+| **2** | **Option Liquidity** | `Open Interest >= 50` **and** `(Ask − Bid) / Mid <= 10.0%` | Minimizes bid/ask slippage on buy/write fills (200-stock OPRA showed zero degradation in the 50–149 tier vs. >=150 while adding ~69% more setups) |
 | **3** | **Option Volatility** | `Call IV >= 20.0%` **and** `Call IV > current VIX` | Ensures single-stock premium beats index vol (`IV <= VIX` was negative in real OPRA) |
 | **4** | **Stock Volatility Ceiling** | `20-day Realized Vol (HV20) < 45.0%` | **#1 risk filter** — top-quintile `HV20` lost `-6.5%` ann ex-earnings |
 | **5** | **Fundamental Quality (`>= 5/6`)** | Passes at least **5 of 6**:<br>• `P` Profitability: `ROE >= 12%` or `OpMargin >= 12%`<br>• `C` Cash Flow: `FCF > 0` *(or Net Income `> 0` for Financials/REITs)*<br>• `D` Balance Sheet: `D/E < 150%` *(relaxed for Financials/Utilities)*<br>• `G` Growth: `RevGrowth > 0%` or `FwdEPS > TrlEPS`<br>• `V` Margin of Safety: Analyst Target `>= +10%` above spot<br>• `R` Consensus Rating: `recommendationMean <= 2.5` (Buy/Outperform) | Keeps entries restricted to quality, growing businesses |
@@ -171,14 +171,14 @@ Every control below re-evaluates all 100 stocks live in the browser without need
 | **Min quality score (of 6)** | `0` – `6` | **`5`** | Raise to `6` for spotless fundamentals; lower to `4` if you want more candidates. |
 | **Max PEG (Tech & Growth only)** | `0.5` – `10.0` | **`2.5`** | Applies **only** to Info Tech, Comm Services, Consumer Discretionary. Lower (`1.5–2.0`) for stricter growth-at-a-reasonable-price. |
 | **Max option spread %** | `1` – `100` | **`10`** | Maximum `(Ask − Bid) / Midpoint` %. Lower (`5%`) for ultra-tight fills. |
-| **Min open interest** | `0` – `5000` | **`150`** | Minimum contracts at chosen strike. Raise (`500+`) for large orders. |
+| **Min open interest** | `0` – `5000` | **`50`** | Minimum contracts at chosen strike (200-stock OPRA: `50–149` matched `>=150` at `+33.5%` ann, Sh `2.16`; below `50` returns drop). Raise (`150–500+`) for large orders. |
 | **Min implied volatility %** | `0` – `100` | **`20`** | Absolute IV floor regardless of VIX. |
 
 ### C. Checkboxes (10 Live Selection Criteria Toggles)
 | Checkbox | Default | What It Does | When to Toggle |
 |---|:---:|---|---|
 | **No earnings before expiry** | **ON** | Blocks stocks with earnings on/before expiry (or unknown earnings date). | Keep **ON** for smooth income. |
-| **Option liquidity (min OI & max spread)** | **ON** | Enforces `OI >= 150` and `spread <= 10%` of midpoint. | Keep **ON** for live trading. |
+| **Option liquidity (min OI & max spread)** | **ON** | Enforces `OI >= 50` and `spread <= 10%` of midpoint. | Keep **ON** for live trading. |
 | **Option volatility above VIX** | **ON** | Requires `Call IV > current VIX`. | Keep **ON** (stocks below VIX had negative expectancy). |
 | **Max 20-day stock volatility (< 45%)** | **ON** | Hard ceiling on realized volatility (`HV20 < 45%`). | Keep **ON** (#1 risk filter). |
 | **Fundamental quality score (min of 6)** | **ON** | Requires `Fund6 >= 5/6` (Profitability, FCF, Debt, Growth, Upside, Buy rating). | Keep **ON** to avoid value traps. |
