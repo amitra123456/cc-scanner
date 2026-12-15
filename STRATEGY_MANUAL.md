@@ -131,18 +131,18 @@ No heuristic `0–100` score is used for qualification (our real OPRA audit prov
 - **Strict Pullback (`IV>VIX`, `HV20<45%`, `RSI14<40`, `N=69`)**: IS **`+25.6%` ann** (Sharpe `2.62`) → OOS **`+29.3%` ann** (Sharpe `1.63`), Welch `t = +2.42` (`p = 0.0172`), Mann-Whitney `p = 0.0139`.
 - **Broader Pullback (`Spot<EMA50`, `HV20<45%`, `N=163`)**: IS **`+13.3%` ann** (Sharpe `0.76`) → OOS **`+13.7%` ann** (Sharpe `0.76`).
 
-### D. High-Power 100-Stock Real OPRA Audit (`N = 3,006` Real 14-DTE Trades, 99 Stocks, Mar 2024 – Nov 2026)
+### D. High-Power 200-Stock Real OPRA Audit (`N = 5,549` Real 14-DTE Trades, 199 Stocks, Mar 2024 – Nov 2026)
 
-| Rule (`2024-03` – `2026-11`, Real OPRA 14-DTE) | N | Win% | Ann% | Sharpe | Worst% |
+| Rule (`2024-03` – `2026-11`, Real OPRA 14-DTE, 199 Stocks) | N | Win% | Ann% | Sharpe | Worst% |
 |---|---:|---:|---:|---:|---:|
-| All 100-stock 14-DTE trades (unfiltered) | 3,006 | 70.4% | +12.6% | 0.64 | -27.1% |
-| Strict Pullback (`RSI(14) < 40` & `HV20 < 45%`) | 296 | 76.4% | +26.0% | 1.42 | -16.6% |
-| Strict Pullback IS (`2024-03..2025-07`) / OOS (`2025-08..2026-11`) | 145 / 151 | 74.5% / 78.1% | +20.9% / +31.4% | 1.09 / 1.80 | -16.6% |
-| **Pullback + Leading Sectors (Top 4 3M RS)** *(Default ON)* | **155** | **76.8%** | **+30.1%** | **1.90** | **-11.9%** |
-| **Pullback + Skip Lone-Wolf Dips (`Sec != Bullish`)** *(Default ON)* | **285** | **78.9%** | **+30.8%** | **1.67** | -17.4% |
-| **Pullback + BOTH Sector Gates (Top 4 RS & `Sec != Bullish`)** | **44** | **86.4%** | **+52.6%** | **4.10** | **-4.8%** |
-| Strict Pullback + `120d Fib >= 57%` *(Dropped — regressed to neutral)* | 208 | 76.0% | +23.4% | 1.20 | -16.6% |
-| Pullback + `Green Day & Vol > 3d Avg` *(Dropped — regressed to neutral)* | 47 | 76.6% | +26.0% | 1.41 | -16.6% |
+| All 199-stock 14-DTE trades (unfiltered) | 5,549 | 69.4% | +11.3% | 0.55 | -28.0% |
+| Extreme `HV20 >= 45%` | 907 | 67.8% | +8.0% | 0.27 | -28.0% |
+| Strict OR Broad Pullback (`HV20 < 45%`) | 909 | 73.8% | +23.1% | 1.29 | -17.4% |
+| Strict Pullback (`RSI(14) < 40` & `HV20 < 45%`) | 554 | 71.8% | +21.0% | 1.15 | -16.6% |
+| Strict Pullback IS (`2024-03..2025-07`) / OOS (`2025-08..2026-11`) | 261 / 293 | 72.8% / 71.0% | +20.0% / +22.0% | 1.05 / 1.24 | -16.6% |
+| **Pullback + Skip Lone-Wolf Dips (`Sec != Bullish`)** *(Default ON)* | **519** | **75.7%** | **+28.1%** | **1.54** | -17.4% |
+| **Pullback + Leading Sectors (Top 4 3M RS)** *(Optional Checkbox)* | **297** | **72.1%** | **+22.3%** | **1.32** | **-12.4%** |
+| Strict Pullback + `120d Fib >= 57%` *(Dropped)* | 411 | 71.0% | +18.6% | 0.99 | -16.6% |
 
 ### E. Factor Confound Findings (What Works vs. What Does NOT)
 - **Works (Implemented as Default ON)**: `RSI(14) < 40` pullback, `HV20 < 45%` ceiling, `Call IV > VIX`, 14 DTE duration, **Leading 3M RS Sectors (Top 4)**, **Skip Lone-Wolf Dips (`Sector != Bullish`)**, equal-dollar sizing.
@@ -183,8 +183,8 @@ Every control below re-evaluates all 100 stocks live in the browser without need
 | **Max 20-day stock volatility (< 45%)** | **ON** | Hard ceiling on realized volatility (`HV20 < 45%`). | Keep **ON** (#1 risk filter). |
 | **Fundamental quality score (min of 6)** | **ON** | Requires `Fund6 >= 5/6` (Profitability, FCF, Debt, Growth, Upside, Buy rating). | Keep **ON** to avoid value traps. |
 | **PEG cap (Tech & Growth only)** | **ON** | Enforces `0 < PEG <= 2.5` for Info Tech, Comm Services, Consumer Discretionary only. | Keep **ON** to avoid overpriced growth bubbles. |
-| **Leading sectors only (top 4 3M RS vs SPY)** | **ON** | Restricts to the top 4 SPDR sectors by 3-month relative strength vs. SPY. | **Default ON** (`Sh 1.90`, Worst `-11.9%` in 100-stock OPRA); uncheck for higher trade frequency. |
-| **Skip lone-wolf dips (sector not > EMA50 & EMA200)** | **ON** | Excludes pullbacks in sectors whose ETF is extended above both EMA50 & EMA200. | **Default ON** (`Win 78.9%`, `+30.8%` ann in 100-stock OPRA); uncheck for higher trade frequency. |
+| **Skip lone-wolf dips (sector not > EMA50 & EMA200)** | **ON** | Excludes pullbacks in sectors whose ETF is extended above both EMA50 & EMA200. | **Default ON** (`N=519`, `Win 75.7%`, `+28.1%` ann, Sh `1.54` in 200-stock OPRA). |
+| **Leading sectors only (top 4 3M RS vs SPY)** | OFF | Restricts to the top 4 SPDR sectors by 3-month relative strength vs. SPY. | Optional tighter filter (cuts worst trade to `-12.4%`). |
 | **Green days only (up today)** | OFF | Requires `1-day change > 0%` (stock is green today). | Optional bounce-day confirmation. |
 | **Hide stocks with wide option spreads** | OFF | Excludes Tier-B tickers historically prone to wider spreads. | Turn **ON** for larger orders. |
 | **Hide stocks with monthly options only** | OFF | Excludes stocks without weekly expirations. | Turn **ON** for weekly-only names. |

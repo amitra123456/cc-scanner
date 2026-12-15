@@ -16,7 +16,7 @@
     ],
     "strict_rsi": 40.0,
     "broad_rsi": 45.0,
-    "lead_sectors_only": true,
+    "lead_sectors_only": false,
     "max_sector_rs_rank": 4,
     "skip_lone_wolf_dips": true,
     "commission_per_contract": 0.67
