@@ -350,9 +350,11 @@
       $("chartModal").hidden = false;
       return;
     }
-    const dates = ch.d || [], closes = ch.c || [], e20 = ch.e20 || [], e50 = ch.e50 || [], e200 = ch.e200 || [];
+    const dates = ch.d || [], opens = ch.o || [], highs = ch.h || [], lows = ch.l || [], closes = ch.c || [];
+    const e20 = ch.e20 || [], e50 = ch.e50 || [], e200 = ch.e200 || [];
+    const hasOhlc = opens.length === closes.length && highs.length === closes.length && lows.length === closes.length;
     const n = closes.length;
-    const vals = closes.concat(e20, e50, e200, [s.spot, r.strike, r.breakeven]).filter(ok);
+    const vals = closes.concat(hasOhlc ? highs.concat(lows) : [], e20, e50, e200, [s.spot, r.strike, r.breakeven]).filter(ok);
     let lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
     const pad = Math.max((hi - lo) * 0.08, 0.5);
     lo -= pad; hi += pad;
@@ -360,8 +362,9 @@
     const step = [0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find((x) => span / x <= 6) || 1000;
     lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
 
-    const W = 860, H = 340, L = 58, R = 104, T = 14, B = 30;
-    const x = (i) => L + ((W - L - R) * i) / (n - 1);
+    const W = 860, H = 360, L = 58, R = 104, T = 14, B = 30;
+    const plotW = W - L - R;
+    const x = (i) => L + (plotW * (i + 0.5)) / n;
     const y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
     const path = (arr) => arr.map((v, i) => (ok(v) ? `${i && ok(arr[i - 1]) ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}` : "")).join("");
 
@@ -373,7 +376,7 @@
     const xTicks = [0, Math.floor((n - 1) / 3), Math.floor((2 * (n - 1)) / 3), n - 1].filter((v, i, a) => a.indexOf(v) === i);
     const xl = xTicks.map((i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === 0 ? "start" : i === n - 1 ? "end" : "middle"}" font-size="11.5" fill="var(--text-3)">${esc(fmtDate(dates[i]))}</text>`).join("");
 
-    // Right-axis price markers (Current, Strike, Breakeven) with simple vertical anti-overlap
+    // Right-axis price markers (Current, Strike, Breakeven) with vertical anti-overlap
     const markers = [
       { v: r.strike, lbl: `Strike ${money(r.strike, 2)}`, color: "var(--strike)", dash: "6,4", w: 1.8 },
       { v: s.spot, lbl: `Now ${money(s.spot, 2)}`, color: "var(--series-1)", dash: "2,3", w: 1.5 },
@@ -389,39 +392,62 @@
       `<text x="${W - R + 7}" y="${m.ly + 4}" font-size="11.5" font-weight="650" fill="${m.color}">${esc(m.lbl)}</text>`
     ).join("");
 
+    // Candlesticks (or fallback line if OHLC missing)
+    let priceLayer = "";
+    if (hasOhlc) {
+      const cw = Math.max(2, Math.min(8, (plotW / n) * 0.68));
+      const parts = [];
+      for (let i = 0; i < n; i++) {
+        const o = opens[i], h = highs[i], l = lows[i], c = closes[i];
+        if (!ok(o) || !ok(h) || !ok(l) || !ok(c)) continue;
+        const cx = x(i);
+        const up = c >= o;
+        const col = up ? "var(--good)" : "var(--bad)";
+        const top = y(Math.max(o, c)), bot = y(Math.min(o, c));
+        const bh = Math.max(1.2, bot - top);
+        parts.push(
+          `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${y(h).toFixed(1)}" y2="${y(l).toFixed(1)}" stroke="${col}" stroke-width="1.2"/>` +
+          `<rect x="${(cx - cw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${cw.toFixed(1)}" height="${bh.toFixed(1)}" fill="${col}" rx="0.6"/>`
+        );
+      }
+      priceLayer = parts.join("");
+    } else {
+      priceLayer = `<path d="${path(closes)}" fill="none" stroke="var(--series-1)" stroke-width="2.2" stroke-linejoin="round"/>`;
+    }
+
     const lastE20 = e20[n - 1], lastE50 = e50[n - 1], lastE200 = e200[n - 1];
     el.innerHTML =
       `<div class="legend">` +
-        `<span><i style="background:var(--series-1)"></i>Close (${money(s.spot, 2)})</span>` +
+        `<span><i style="background:var(--good)"></i>Up / <i style="background:var(--bad);margin-left:4px"></i>Down (${money(s.spot, 2)})</span>` +
         `<span><i style="background:var(--ema20)"></i>EMA 20 (${money(lastE20, 2)})</span>` +
         `<span><i style="background:var(--ema50)"></i>EMA 50 (${money(lastE50, 2)})</span>` +
         `<span><i style="background:var(--ema200)"></i>EMA 200 (${money(lastE200, 2)})</span>` +
         `<span><i class="dash" style="border-color:var(--strike)"></i>Strike (${money(r.strike, 2)})</span>` +
         `<span><i class="dash" style="border-color:var(--bad)"></i>Breakeven (${money(r.breakeven, 2)})</span>` +
       `</div>` +
-      `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(s.t)} 90-day price chart with moving averages and strike">` +
-        `${grid}${xl}${hLines}` +
-        `<path d="${path(e200)}" fill="none" stroke="var(--ema200)" stroke-width="1.5" stroke-linejoin="round"/>` +
+      `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(s.t)} 90-day candlestick chart with moving averages and strike">` +
+        `${grid}${xl}${hLines}${priceLayer}` +
+        `<path d="${path(e200)}" fill="none" stroke="var(--ema200)" stroke-width="1.6" stroke-linejoin="round"/>` +
         `<path d="${path(e50)}" fill="none" stroke="var(--ema50)" stroke-width="1.6" stroke-linejoin="round"/>` +
         `<path d="${path(e20)}" fill="none" stroke="var(--ema20)" stroke-width="1.5" stroke-linejoin="round"/>` +
-        `<path d="${path(closes)}" fill="none" stroke="var(--series-1)" stroke-width="2.2" stroke-linejoin="round"/>` +
-        `<circle cx="${x(n - 1)}" cy="${y(closes[n - 1])}" r="3.8" fill="var(--series-1)" stroke="var(--surface)" stroke-width="1.5"/>` +
-        `<g id="sHov" visibility="hidden"><line id="sHovL" y1="${T}" y2="${H - B}" stroke="var(--line-strong)"/>` +
-        `<circle id="sHovC" r="4" fill="var(--series-1)" stroke="var(--surface)" stroke-width="2"/></g>` +
-        `<rect id="sHit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/>` +
+        `<g id="sHov" visibility="hidden"><line id="sHovL" y1="${T}" y2="${H - B}" stroke="var(--line-strong)" stroke-dasharray="3,3"/>` +
+        `<circle id="sHovC" r="3.5" fill="var(--series-1)" stroke="var(--surface)" stroke-width="1.5"/></g>` +
+        `<rect id="sHit" x="${L}" y="${T}" width="${plotW}" height="${H - T - B}" fill="transparent"/>` +
       `</svg>`;
 
     const svg = el.querySelector("svg"), hov = svg.querySelector("#sHov"), tip = $("tip");
     const move = (ev) => {
       const box = svg.getBoundingClientRect(), px = ((ev.clientX - box.left) / box.width) * W;
-      const i = Math.max(0, Math.min(n - 1, Math.round(((px - L) / (W - L - R)) * (n - 1))));
+      const i = Math.max(0, Math.min(n - 1, Math.floor(((px - L) / plotW) * n)));
       hov.setAttribute("visibility", "visible");
       svg.querySelector("#sHovL").setAttribute("x1", x(i)); svg.querySelector("#sHovL").setAttribute("x2", x(i));
       svg.querySelector("#sHovC").setAttribute("cx", x(i)); svg.querySelector("#sHovC").setAttribute("cy", y(closes[i]));
+      const ohlcRow = hasOhlc
+        ? `<div>O: <b>${money(opens[i], 2)}</b> · H: <b>${money(highs[i], 2)}</b> · L: <b>${money(lows[i], 2)}</b> · C: <b>${money(closes[i], 2)}</b></div>`
+        : `<div>Close: <b>${money(closes[i], 2)}</b></div>`;
       tip.innerHTML = `<div class="t">${esc(fmtDate(dates[i], true))}</div>` +
-        `<div>Close: <b>${money(closes[i], 2)}</b></div>` +
-        `<div>EMA 20: <b>${money(e20[i], 2)}</b> · EMA 50: <b>${money(e50[i], 2)}</b></div>` +
-        `<div>EMA 200: <b>${money(e200[i], 2)}</b></div>`;
+        ohlcRow +
+        `<div>EMA 20: <b>${money(e20[i], 2)}</b> · EMA 50: <b>${money(e50[i], 2)}</b> · EMA 200: <b>${money(e200[i], 2)}</b></div>`;
       tip.hidden = false;
       const tw = tip.offsetWidth, left = ev.clientX + 14 + tw > window.innerWidth ? ev.clientX - tw - 14 : ev.clientX + 14;
       tip.style.left = left + "px"; tip.style.top = ev.clientY + 14 + "px";

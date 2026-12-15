@@ -109,8 +109,14 @@ def fetch_stock(symbol: str, as_of: dt.date) -> dict:
             vol_ratio_3d = _num(vol_today / vol_3d_avg, 2)
     green_high_vol = bool(chg_1d is not None and chg_1d > 0 and vol_ratio_3d is not None and vol_ratio_3d > 1.0)
     tail_n = min(90, len(close))
+    o_s = hist["Open"].reindex(close.index).ffill()
+    h_s = hist["High"].reindex(close.index).ffill()
+    l_s = hist["Low"].reindex(close.index).ffill()
     chart = {
         "d": [idx.strftime("%Y-%m-%d") for idx in close.index[-tail_n:]],
+        "o": [_num(v, 2) for v in o_s.iloc[-tail_n:]],
+        "h": [_num(v, 2) for v in h_s.iloc[-tail_n:]],
+        "l": [_num(v, 2) for v in l_s.iloc[-tail_n:]],
         "c": [_num(v, 2) for v in close.iloc[-tail_n:]],
         "e20": [_num(v, 2) for v in e20_s.iloc[-tail_n:]],
         "e50": [_num(v, 2) for v in e50_s.iloc[-tail_n:]],
