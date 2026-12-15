@@ -41,12 +41,12 @@
       min_open_interest: r.min_open_interest, min_iv_pct: r.min_iv_pct, iv_above_vix: true, earnings: true,
       check_liq: true, check_vol: true, check_qual: true, check_peg: true,
       fib_ote: false, lead_sectors: false, no_lone_wolf: false,
-      green_only: false, hide_wide: false, hide_monthly: false,
+      green_only: false, green_vol3: false, hide_wide: false, hide_monthly: false,
     };
   }
   const RULE_KEYS = [
     "pullback", "strict_rsi", "max_hv20", "min_quality", "max_peg", "max_spread_pct", "min_open_interest", "min_iv_pct",
-    "iv_above_vix", "earnings", "check_liq", "check_vol", "check_qual", "check_peg", "fib_ote", "lead_sectors", "no_lone_wolf", "green_only",
+    "iv_above_vix", "earnings", "check_liq", "check_vol", "check_qual", "check_peg", "fib_ote", "lead_sectors", "no_lone_wolf", "green_only", "green_vol3",
   ];
 
   function targetDelta(p) {
@@ -197,7 +197,7 @@
   const SEL = { pShow: "show", pView: "view", pPullback: "pullback" };
   const CHK = {
     pIvVix: "iv_above_vix", pEarn: "earnings", pLiq: "check_liq", pVolChk: "check_vol", pQualChk: "check_qual", pPegChk: "check_peg",
-    pFibOte: "fib_ote", pLeadSec: "lead_sectors", pNoLoneWolf: "no_lone_wolf", pGreenOnly: "green_only", pHideWide: "hide_wide", pHideMonthly: "hide_monthly",
+    pFibOte: "fib_ote", pLeadSec: "lead_sectors", pNoLoneWolf: "no_lone_wolf", pGreenOnly: "green_only", pGreenVol3: "green_vol3", pHideWide: "hide_wide", pHideMonthly: "hide_monthly",
   };
 
   function compute() {
@@ -206,6 +206,7 @@
     const pool = DATA.stocks.filter((s) => {
       if (P.off.includes(s.sector)) return false;
       if (P.green_only && !(ok(s.chg_1d) && s.chg_1d > 0)) return false;
+      if (P.green_vol3 && !(ok(s.chg_1d) && s.chg_1d > 0 && ok(s.vol_vs_3d) && s.vol_vs_3d > 1.0)) return false;
       const sm = ss[s.sector];
       if (P.lead_sectors && (!sm || sm.rs_rank > 4)) return false;
       if (P.no_lone_wolf && sm && sm.trend === "Bullish") return false;
@@ -258,7 +259,7 @@
     const sm = (DATA.sector_sentiment || {})[s.sector];
     const secTxt = sm ? `${sm.etf} #${sm.rs_rank}/11 (${pctS(sm.rs_3m, 1)} vs SPY, ${sm.trend})` : "–";
     const facts = [
-      ["1 day", pctS(s.chg_1d, 2)], ["1 month", pctS(s.chg_1m, 1)],
+      ["1 day", pctS(s.chg_1d, 2)], ["Volume vs 3d avg", ok(s.vol_vs_3d) ? `${fmt(s.vol_vs_3d, 2)}x` : "–"], ["1 month", pctS(s.chg_1m, 1)],
       ["120d Fib retrace", ok(s.fib120) ? `${pct(s.fib120, 1)} (${fibZone})` : "–"],
       ["Sector sentiment", secTxt],
       ["Analyst target vs price", pctS(s.upside, 1)], ["Forward P/E", num(s.fwd_pe, 1)], ["PEG", num(s.peg, 2)],
@@ -344,8 +345,9 @@
         (p.lead_sectors ? " Leading sectors only (top 4 by 3-month RS vs SPY)." : "") +
         (p.no_lone_wolf ? " Lone-wolf dips in extended sectors (> EMA50 & EMA200) are skipped." : "") +
         (p.green_only ? " Only stocks up on the day (1-day change above 0%) are shown." : "") +
+        (p.green_vol3 ? " Only green days with volume above the prior 3-day average are shown." : "") +
         (p.hide_wide ? " Stocks with wide option spreads are left out." : "") + (p.hide_monthly ? " Stocks with monthly options only are left out." : ""),
-        p.off.length > 0 || p.lead_sectors || p.no_lone_wolf || p.green_only || p.hide_wide || p.hide_monthly],
+        p.off.length > 0 || p.lead_sectors || p.no_lone_wolf || p.green_only || p.green_vol3 || p.hide_wide || p.hide_monthly],
       ["Expiry", `The listed expiry closest to ${r.target_dte} days away, between ${r.min_dte} and ${r.max_dte} days.`, false],
       ["Strike", `The call whose delta is closest to ${fmt(tgt, 2)}` + (p.style === "custom" ? ", a target you set yourself." :
         `. That is today's target for a ${DATA.gauge.regime} market under the “${style}” strike style.`), p.style !== d.style],

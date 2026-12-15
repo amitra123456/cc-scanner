@@ -100,6 +100,13 @@ def fetch_stock(symbol: str, as_of: dt.date) -> dict:
     sh = float(win["High"].max())
     sl = float(win["Low"].min())
     fib120 = _num(((sh - spot) / (sh - sl)) * 100.0, 1) if sh > sl else None
+    # Volume vs prior 3 trading days' average volume (causal)
+    vol_s = hist["Volume"] if "Volume" in hist.columns else pd.Series(dtype=float)
+    vol_vs_3d = None
+    if len(vol_s) >= 4:
+        prev3 = float(vol_s.iloc[-4:-1].mean())
+        if prev3 > 0:
+            vol_vs_3d = _num(float(vol_s.iloc[-1]) / prev3, 2)
     info = tk.info or {}
     fund_passed, fmeta = _evaluate_fundamentals(info, spot)
     next_earn = _get_next_earnings_date(tk)
@@ -107,7 +114,7 @@ def fetch_stock(symbol: str, as_of: dt.date) -> dict:
     out = {
         "t": symbol, "name": info.get("shortName") or symbol, "sector": SP_SECTOR.get(symbol, fmeta["Sector"]),
         "spot": _num(spot, 2), "rsi14": _compute_rsi(close, 14), "hv20": hv20, "ema50": _num(ema50, 2),
-        "below_ema50": bool(spot < ema50), "fib120": fib120,
+        "below_ema50": bool(spot < ema50), "fib120": fib120, "vol_vs_3d": vol_vs_3d,
         "chg_1d": _num((spot / float(close.iloc[-2]) - 1) * 100, 2),
         "chg_1m": _num((spot / float(close.iloc[-22]) - 1) * 100, 1),
         "next_earnings": next_earn.isoformat() if next_earn else None,

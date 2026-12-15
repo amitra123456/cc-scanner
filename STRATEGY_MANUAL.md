@@ -180,6 +180,7 @@ Every control below re-evaluates all 100 stocks live in the browser without need
 | **Leading sectors only (top 4 3M RS vs SPY)** | OFF | Restricts to the top 4 SPDR sectors by 3-month relative strength vs. SPY. | Turn **ON** to focus strictly on institutional leadership sectors (`+37.2%` ann, Sh `2.50`). |
 | **Skip lone-wolf dips (sector > EMA50 & EMA200)** | OFF | Excludes pullbacks in sectors whose ETF is extended above both EMA50 & EMA200. | Turn **ON** to avoid company-specific laggards (`+0.7%` ann in real OPRA). |
 | **Green days only (up today)** | OFF | Requires `1-day change > 0%` (stock is green today). | Turn **ON** to wait for the first bounce day instead of catching a falling knife. |
+| **Green day + Vol > 3d avg** | OFF | Requires `1-day change > 0%` **and** today's volume `> avg(prior 3 days' volume)`. | Optional high-conviction bounce confirmation on pullbacks (real OPRA: `14d` `82.4%` win / `+40.9%` ann / `N=17`; `21d` `88.6%` win / `+28.7%` ann / `N=35`; small sample, not for unfiltered stocks). |
 | **Hide stocks with wide option spreads** | OFF | Excludes Tier-B tickers historically prone to wider spreads. | Turn **ON** if trading larger size or wanting instant midpoint fills. |
 | **Hide stocks with monthly options only** | OFF | Excludes stocks without weekly expirations. | Turn **ON** if you only want weekly-optionable names. |
 | **Reset to the default rules** | Button | Restores all thresholds & checkboxes to the audited defaults. | Quick reset after experimenting. |
