@@ -95,18 +95,6 @@ def fetch_stock(symbol: str, as_of: dt.date) -> dict:
     spot = float(close.iloc[-1])
     hv20 = _compute_hv(close, 20)
     ema50 = float(close.ewm(span=50, adjust=False).mean().iloc[-1])
-    # 120-trading-day (~6M) daily swing Fibonacci retracement from swing high to swing low
-    win = hist.iloc[-120:] if len(hist) >= 120 else hist
-    sh = float(win["High"].max())
-    sl = float(win["Low"].min())
-    fib120 = _num(((sh - spot) / (sh - sl)) * 100.0, 1) if sh > sl else None
-    # Volume vs prior 3 trading days' average volume (causal)
-    vol_s = hist["Volume"] if "Volume" in hist.columns else pd.Series(dtype=float)
-    vol_vs_3d = None
-    if len(vol_s) >= 4:
-        prev3 = float(vol_s.iloc[-4:-1].mean())
-        if prev3 > 0:
-            vol_vs_3d = _num(float(vol_s.iloc[-1]) / prev3, 2)
     info = tk.info or {}
     fund_passed, fmeta = _evaluate_fundamentals(info, spot)
     next_earn = _get_next_earnings_date(tk)
@@ -114,7 +102,7 @@ def fetch_stock(symbol: str, as_of: dt.date) -> dict:
     out = {
         "t": symbol, "name": info.get("shortName") or symbol, "sector": SP_SECTOR.get(symbol, fmeta["Sector"]),
         "spot": _num(spot, 2), "rsi14": _compute_rsi(close, 14), "hv20": hv20, "ema50": _num(ema50, 2),
-        "below_ema50": bool(spot < ema50), "fib120": fib120, "vol_vs_3d": vol_vs_3d,
+        "below_ema50": bool(spot < ema50),
         "chg_1d": _num((spot / float(close.iloc[-2]) - 1) * 100, 2),
         "chg_1m": _num((spot / float(close.iloc[-22]) - 1) * 100, 1),
         "next_earnings": next_earn.isoformat() if next_earn else None,
@@ -151,7 +139,7 @@ def fetch_stock(symbol: str, as_of: dt.date) -> dict:
     return out
 
 
-def evaluate(s: dict, target_delta: float, vix: float, rules: dict = RULES) -> dict | None:
+def evaluate(s: dict, target_delta: float, vix: float, rules: dict = RULES, sector_sentiment: dict | None = None) -> dict | None:
     """Apply the gates to one stock at one target delta. Mirrors docs/app.js `evaluate`."""
     if not s.get("chain") or not s.get("expiry"):
         return None
@@ -183,6 +171,9 @@ def evaluate(s: dict, target_delta: float, vix: float, rules: dict = RULES) -> d
     peg_applies = s["sector"] in peg_sectors
     peg_val = s.get("peg")
     peg_ok = (peg_val is not None and 0 < peg_val <= rules["max_peg"]) if peg_applies else True
+    sm = (sector_sentiment or {}).get(s["sector"])
+    lead_ok = (sm is not None and sm.get("rs_rank", 99) <= rules.get("max_sector_rs_rank", 4)) if (rules.get("lead_sectors_only") and sector_sentiment) else True
+    no_lw_ok = (sm is None or sm.get("trend") != "Bullish") if (rules.get("skip_lone_wolf_dips") and sector_sentiment) else True
     g = {
         "earnings": no_earn,
         "liquidity": oi >= rules["min_open_interest"] and spread <= rules["max_spread_pct"],
@@ -190,13 +181,14 @@ def evaluate(s: dict, target_delta: float, vix: float, rules: dict = RULES) -> d
         "quality": s["fund6"] >= rules["min_quality"],
         "peg": peg_ok,
         "vol": hv20 < rules["max_hv20"],
+        "sector": lead_ok and no_lw_ok,
     }
     strict = s["rsi14"] < rules["strict_rsi"]
     broad = s["below_ema50"] and s["rsi14"] < rules["broad_rsi"]
     opt_ok = g["earnings"] and g["liquidity"] and g["iv"]
-    if opt_ok and g["vol"] and g["quality"] and g["peg"] and strict:
+    if opt_ok and g["vol"] and g["quality"] and g["peg"] and g["sector"] and strict:
         status = "PASS_STRICT"
-    elif opt_ok and g["vol"] and g["quality"] and g["peg"] and broad:
+    elif opt_ok and g["vol"] and g["quality"] and g["peg"] and g["sector"] and broad:
         status = "PASS_BROAD"
     elif g["vol"] and (strict or broad):
         status = "NEAR_MISS"
@@ -279,7 +271,7 @@ def main() -> int:
     sec_sent = fetch_sector_sentiment()
     options = strike_options(g.simple_score)
     default_delta = next(o["delta"] for o in options if o["style"] == DEFAULT_STRIKE_STYLE)
-    picks = rank([r for r in (evaluate(s, default_delta, vix) for s in stocks) if r])
+    picks = rank([r for r in (evaluate(s, default_delta, vix, RULES, sec_sent) for s in stocks) if r])
     doc = {
         "as_of": as_of.isoformat(),
         "generated_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M"),

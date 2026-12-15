@@ -155,7 +155,7 @@ def update_portfolio(st: dict, pc: dict, scan: dict) -> dict:
     equity_before = st["cash"] + sum(mark(p) for p in st["open"])
     # 3. new positions from today's passing picks
     style = next(o for o in scan["strike_styles"] if o["style"] == pc["strike_style"])
-    picks = [r for r in rank([r for r in (evaluate(s, style["delta"], vix) for s in scan["stocks"]) if r])
+    picks = [r for r in rank([r for r in (evaluate(s, style["delta"], vix, sector_sentiment=scan.get("sector_sentiment")) for s in scan["stocks"]) if r])
              if r["status"] in PASSING]
     held = {p["t"] for p in st["open"]}
     per_sector = {}

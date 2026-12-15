@@ -131,15 +131,22 @@ No heuristic `0–100` score is used for qualification (our real OPRA audit prov
 - **Strict Pullback (`IV>VIX`, `HV20<45%`, `RSI14<40`, `N=69`)**: IS **`+25.6%` ann** (Sharpe `2.62`) → OOS **`+29.3%` ann** (Sharpe `1.63`), Welch `t = +2.42` (`p = 0.0172`), Mann-Whitney `p = 0.0139`.
 - **Broader Pullback (`Spot<EMA50`, `HV20<45%`, `N=163`)**: IS **`+13.3%` ann** (Sharpe `0.76`) → OOS **`+13.7%` ann** (Sharpe `0.76`).
 
-### D. 120-Day Daily Swing Fibonacci Retracement Test (Real OPRA, `N = 681`)
-- **All ATM (`N = 681`)**: `Shallow (<30%)` `+6.3%` ann | **`Fib 38.2% (30–45%)` `-0.2%` ann (trap!)** | `Fib 50% (45–57%)` `+7.8%` ann | **`Fib 61.8% OTE (57–72%)` `+30.1%` ann, Win `78.3%`, Sharpe `1.82`, Worst `-9.9%`** | `Deep 78.6%+ (>=72%)` `+15.8%` ann.
-- **Stacked on Verified Pullbacks (`IV > VIX`, `HV20 < 45%`, `RSI(14) < 40`)**:
-  - `RSI(14) < 40` alone (`N=69`): Win `69.6%`, `+28.1%` ann, Sharpe `1.79`, Worst `-7.6%`.
-  - **`RSI(14) < 40` + `120d Fib >= 57%` (`N=47`)**: **Win `74.5%`, `+40.1%` ann, Sharpe `2.61`, Worst `-5.1%`**.
+### D. High-Power 100-Stock Real OPRA Audit (`N = 3,006` Real 14-DTE Trades, 99 Stocks, Mar 2024 – Nov 2026)
+
+| Rule (`2024-03` – `2026-11`, Real OPRA 14-DTE) | N | Win% | Ann% | Sharpe | Worst% |
+|---|---:|---:|---:|---:|---:|
+| All 100-stock 14-DTE trades (unfiltered) | 3,006 | 70.4% | +12.6% | 0.64 | -27.1% |
+| Strict Pullback (`RSI(14) < 40` & `HV20 < 45%`) | 296 | 76.4% | +26.0% | 1.42 | -16.6% |
+| Strict Pullback IS (`2024-03..2025-07`) / OOS (`2025-08..2026-11`) | 145 / 151 | 74.5% / 78.1% | +20.9% / +31.4% | 1.09 / 1.80 | -16.6% |
+| **Pullback + Leading Sectors (Top 4 3M RS)** *(Default ON)* | **155** | **76.8%** | **+30.1%** | **1.90** | **-11.9%** |
+| **Pullback + Skip Lone-Wolf Dips (`Sec != Bullish`)** *(Default ON)* | **285** | **78.9%** | **+30.8%** | **1.67** | -17.4% |
+| **Pullback + BOTH Sector Gates (Top 4 RS & `Sec != Bullish`)** | **44** | **86.4%** | **+52.6%** | **4.10** | **-4.8%** |
+| Strict Pullback + `120d Fib >= 57%` *(Dropped — regressed to neutral)* | 208 | 76.0% | +23.4% | 1.20 | -16.6% |
+| Pullback + `Green Day & Vol > 3d Avg` *(Dropped — regressed to neutral)* | 47 | 76.6% | +26.0% | 1.41 | -16.6% |
 
 ### E. Factor Confound Findings (What Works vs. What Does NOT)
-- **Works**: `RSI(14) < 40` pullback, `120d Fib >= 57%` (61.8% OTE/deep), `HV20 < 45%` ceiling (top quintile lost `-6.5%` ann ex-earnings), `Call IV > VIX` (`IV <= VIX` was `-0.018%`/cycle), 14 DTE duration, Leading 3M RS sectors (`+37.2%` ann), equal-dollar sizing.
-- **Does NOT Work**: Heuristic `0–100` composite score (`p = 0.139`), shallow `38.2%` Fib pullbacks (`-0.2%` to `-7.0%` ann), naive ATM dividend capture (`+3.5%` vs. `+10.5%` ann), `IV/HV` alone outside earnings windows (`+3.4%` vs. `+3.5%` ann), pushing strikes OTM in bull markets, lone-wolf dips in extended sectors (`+0.7%` ann).
+- **Works (Implemented as Default ON)**: `RSI(14) < 40` pullback, `HV20 < 45%` ceiling, `Call IV > VIX`, 14 DTE duration, **Leading 3M RS Sectors (Top 4)**, **Skip Lone-Wolf Dips (`Sector != Bullish`)**, equal-dollar sizing.
+- **Does NOT Work / Regressed to Neutral at 100 Stocks (Removed)**: Heuristic `0–100` composite score (`p = 0.139`), `120d Fib >= 57%` (`Sh 1.20` vs `1.42` alone), `Green Day + Vol > 3d avg` (`Sh 1.41` vs `1.42` alone), naive ATM dividend capture (`+3.5%` vs. `+10.5%` ann), `IV/HV` alone outside earnings windows, pushing strikes OTM in bull markets.
 
 ---
 
@@ -167,22 +174,20 @@ Every control below re-evaluates all 100 stocks live in the browser without need
 | **Min open interest** | `0` – `5000` | **`150`** | Minimum contracts at chosen strike. Raise (`500+`) for large orders. |
 | **Min implied volatility %** | `0` – `100` | **`20`** | Absolute IV floor regardless of VIX. |
 
-### C. Checkboxes (All 12 Selection Criteria Available as Live Binary Toggles)
+### C. Checkboxes (10 Live Selection Criteria Toggles)
 | Checkbox | Default | What It Does | When to Toggle |
 |---|:---:|---|---|
-| **No earnings before expiry** | **ON** | Blocks stocks with earnings on/before expiry (or unknown earnings date). | Keep **ON** for smooth income; turn OFF only if intentionally harvesting pre-earnings IV crush. |
-| **Option liquidity (min OI & max spread)** | **ON** | Enforces `OI >= 150` and `spread <= 10%` of midpoint. | Keep **ON** for live trading; turn OFF only to inspect illiquid names. |
+| **No earnings before expiry** | **ON** | Blocks stocks with earnings on/before expiry (or unknown earnings date). | Keep **ON** for smooth income. |
+| **Option liquidity (min OI & max spread)** | **ON** | Enforces `OI >= 150` and `spread <= 10%` of midpoint. | Keep **ON** for live trading. |
 | **Option volatility above VIX** | **ON** | Requires `Call IV > current VIX`. | Keep **ON** (stocks below VIX had negative expectancy). |
-| **Max 20-day stock volatility (< 45%)** | **ON** | Hard ceiling on realized volatility (`HV20 < 45%`). | Keep **ON** (#1 risk filter; `HV20 >= 45%` lost `-6.5%` ann ex-earnings). |
+| **Max 20-day stock volatility (< 45%)** | **ON** | Hard ceiling on realized volatility (`HV20 < 45%`). | Keep **ON** (#1 risk filter). |
 | **Fundamental quality score (min of 6)** | **ON** | Requires `Fund6 >= 5/6` (Profitability, FCF, Debt, Growth, Upside, Buy rating). | Keep **ON** to avoid value traps. |
 | **PEG cap (Tech & Growth only)** | **ON** | Enforces `0 < PEG <= 2.5` for Info Tech, Comm Services, Consumer Discretionary only. | Keep **ON** to avoid overpriced growth bubbles. |
-| **120d Fib retracement >= 57% (61.8% OTE / deep)** | OFF | Requires a 6-month swing retracement of at least `57%` (`61.8% OTE` or deeper). | Turn **ON** for highest-conviction setups (`+40.1%` ann, Sh `2.61`, Worst `-5.1%` in real OPRA). |
-| **Leading sectors only (top 4 3M RS vs SPY)** | OFF | Restricts to the top 4 SPDR sectors by 3-month relative strength vs. SPY. | Turn **ON** to focus strictly on institutional leadership sectors (`+37.2%` ann, Sh `2.50`). |
-| **Skip lone-wolf dips (sector > EMA50 & EMA200)** | OFF | Excludes pullbacks in sectors whose ETF is extended above both EMA50 & EMA200. | Turn **ON** to avoid company-specific laggards (`+0.7%` ann in real OPRA). |
-| **Green days only (up today)** | OFF | Requires `1-day change > 0%` (stock is green today). | Turn **ON** to wait for the first bounce day instead of catching a falling knife. |
-| **Green day + Vol > 3d avg** | OFF | Requires `1-day change > 0%` **and** today's volume `> avg(prior 3 days' volume)`. | Optional high-conviction bounce confirmation on pullbacks (real OPRA: `14d` `82.4%` win / `+40.9%` ann / `N=17`; `21d` `88.6%` win / `+28.7%` ann / `N=35`; small sample, not for unfiltered stocks). |
-| **Hide stocks with wide option spreads** | OFF | Excludes Tier-B tickers historically prone to wider spreads. | Turn **ON** if trading larger size or wanting instant midpoint fills. |
-| **Hide stocks with monthly options only** | OFF | Excludes stocks without weekly expirations. | Turn **ON** if you only want weekly-optionable names. |
+| **Leading sectors only (top 4 3M RS vs SPY)** | **ON** | Restricts to the top 4 SPDR sectors by 3-month relative strength vs. SPY. | **Default ON** (`Sh 1.90`, Worst `-11.9%` in 100-stock OPRA); uncheck for higher trade frequency. |
+| **Skip lone-wolf dips (sector not > EMA50 & EMA200)** | **ON** | Excludes pullbacks in sectors whose ETF is extended above both EMA50 & EMA200. | **Default ON** (`Win 78.9%`, `+30.8%` ann in 100-stock OPRA); uncheck for higher trade frequency. |
+| **Green days only (up today)** | OFF | Requires `1-day change > 0%` (stock is green today). | Optional bounce-day confirmation. |
+| **Hide stocks with wide option spreads** | OFF | Excludes Tier-B tickers historically prone to wider spreads. | Turn **ON** for larger orders. |
+| **Hide stocks with monthly options only** | OFF | Excludes stocks without weekly expirations. | Turn **ON** for weekly-only names. |
 | **Reset to the default rules** | Button | Restores all thresholds & checkboxes to the audited defaults. | Quick reset after experimenting. |
 
 ---
