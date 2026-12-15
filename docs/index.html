@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CC Scanner: covered-call screener and paper trades</title>
-<meta name="description" content="Daily covered-call screen of 100 large U.S. stocks, with a market regime gauge and a paper-trade record. Not investment advice.">
+<meta name="description" content="Daily covered-call screen of 200 large U.S. stocks, with a market regime gauge and a paper-trade record. Not investment advice.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,7 +12,7 @@
   <div class="wrap">
     <div class="brand">
       <h1>CC Scanner</h1>
-      <p class="sub">Covered-call screen of 100 large U.S. stocks, updated after each market close</p>
+      <p class="sub">Covered-call screen of 200 large U.S. stocks, updated after each market close</p>
     </div>
     <div class="asof" id="asof">Loading…</div>
   </div>
@@ -68,7 +68,7 @@
           <select id="pShow">
             <option value="pass">Passing picks only</option>
             <option value="near">Passing and near misses</option>
-            <option value="all">All 100 stocks</option>
+            <option value="all">All 200 stocks</option>
           </select>
         </div>
         <div class="field">
@@ -142,7 +142,7 @@
 
   <section id="tab-about" class="tabpanel prose" role="tabpanel" hidden>
     <h2>What this page is</h2>
-    <p>Every trading day after the close, a scheduled job scans 100 large, liquid U.S. stocks and applies a fixed set of
+    <p>Every trading day after the close, a scheduled job scans 200 large, liquid U.S. stocks and applies a fixed set of
       covered-call rules. The page shows the market regime, the stocks that pass, and a paper-trade record that follows the
       default rules. You can change the strike style, sectors and thresholds; the page re-applies the rules in your browser.</p>
     <h2>The default rules</h2>

@@ -1,6 +1,6 @@
 # cc-scanner
 
-Daily covered-call pullback screener, market & sector regime gauge, and paper-trade tracker for 100 large, liquid U.S. stocks.
+Daily covered-call pullback screener, market & sector regime gauge, and paper-trade tracker for 200 large, liquid U.S. stocks.
 
 - **Live page**: https://csp-nirvana.vercel.app/cc-scanner (and GitHub Pages: https://amitra123456.github.io/cc-scanner/)
 - **Full Strategy & Audit Manual**: [STRATEGY_MANUAL.md](STRATEGY_MANUAL.md)

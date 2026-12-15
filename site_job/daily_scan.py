@@ -256,7 +256,7 @@ def main() -> int:
     quoted = sum(1 for s in stocks if any((r[1] or 0) > 0 and (r[2] or 0) > 0 for r in s["chain"]))
     print(f"scan {as_of}: {len(stocks)} stocks, {with_chain} with a chain, {quoted} with live bid/ask, "
           f"{len(failed)} failed, {time.time()-t0:.0f}s", flush=True)
-    if len(stocks) < 80 or with_chain < 70:
+    if len(stocks) < int(0.80 * len(DEFAULT_UNIVERSE)) or with_chain < int(0.70 * len(DEFAULT_UNIVERSE)):
         print("too few stocks returned data; keeping the previous file")
         return 1
 
