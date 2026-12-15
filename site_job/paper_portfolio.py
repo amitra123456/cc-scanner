@@ -165,6 +165,8 @@ def update_portfolio(st: dict, pc: dict, scan: dict) -> dict:
     for r in picks:
         if len(st["open"]) >= pc["max_positions"]:
             break
+        if pc.get("only_sector") and r["sector"] != pc["only_sector"]:
+            continue
         if r["t"] in held or (pc["max_per_sector"] and per_sector.get(r["sector"], 0) >= pc["max_per_sector"]):
             continue
         s = by_t[r["t"]]
@@ -224,8 +226,8 @@ def main() -> int:
     for pc in CFG["portfolios"]:
         st = old.get(pc["id"]) or new_state(pc, scan["as_of"])
         st = update_portfolio(st, pc, scan)
-        st.update(name=pc["name"], description=pc["description"],
-                  config={k: pc[k] for k in ("max_positions", "max_per_sector", "strike_style", "fill_fraction_of_spread")})
+        st.update(name=pc["name"], group=pc.get("group", "Portfolios"), description=pc["description"],
+                  config={k: pc.get(k) for k in ("max_positions", "max_per_sector", "only_sector", "strike_style", "fill_fraction_of_spread")})
         st["summary"] = summarize(st, pc)
         out.append(st)
         print(f"{pc['name']}: equity ${st['summary']['equity']:,.0f}, open {len(st['open'])}, closed {len(st['closed'])}; "

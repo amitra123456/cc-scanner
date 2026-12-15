@@ -33,6 +33,7 @@
   };
 
   let DATA = null, PF = null, P = null, pfId = null, openRow = null, check = null, lastRows = [];
+  let eqRange = [0, 0]; // [startIdx, endIdx] into curPf().equity
   const LS_KEY = "ccscanner.params.v5";
   const ORDER = { PASS_STRICT: 0, PASS_BROAD: 1, PASS: 2, NEAR_MISS: 3, SKIP: 4, NO_QUOTE: 5 };
   const isPass = (st) => ORDER[st] <= 2;
@@ -462,26 +463,7 @@
     $("tip").hidden = true;
   }
 
-  /* ---------- rules text (used on About tab) ---------- */
-  function defaultRulesText() {
-    const r = DATA.rules, tgt = defaultTargetDelta();
-    return [
-      ["Stocks", `${DATA.universe_size} large U.S. stocks with active options, across ${DATA.sectors.length} S&P sectors.`],
-      ["Expiry", `The listed expiry closest to ${r.target_dte} days away, between ${r.min_dte} and ${r.max_dte} days.`],
-      ["Strike", `The call whose delta is closest to ${fmt(tgt, 2)} (today's target for a ${DATA.gauge.regime} market).`],
-      ["Earnings", "No earnings report on or before expiry. A stock whose next earnings date is unknown does not pass."],
-      ["Liquidity", `At the chosen strike, open interest of at least ${r.min_open_interest} contracts and a bid/ask spread of at most ${r.max_spread_pct}% of the premium.`],
-      ["Option volatility", `Implied volatility of at least ${r.min_iv_pct}%, and above the VIX (${num(DATA.vix, 2)} today).`],
-      ["Quality", `At least ${r.min_quality} of 6 checks: profitability, cash flow, debt, growth, an analyst price target at least 10% above the price, and an analyst rating of buy or better.`],
-      ["PEG (Tech & Growth only)", `Positive PEG of at most ${num(r.max_peg, 1)} for ${(r.peg_sectors || []).join(", ")}. Not used for other sectors.`],
-      ["Stock volatility", `20-day volatility below ${r.max_hv20}%.`],
-      ["Sector sentiment", "Skip lone-wolf dips where the sector ETF is extended above both its 50- and 200-day EMAs. Optionally restrict to the top 1–6 sectors by 3-month RS vs SPY."],
-      ["Pullback", `Strict: 14-day RSI below ${r.strict_rsi}. Broad: price below its 50-day EMA and RSI below ${r.broad_rsi}. Either one passes.`],
-      ["Costs", `A commission of $${r.commission_per_contract} per contract is taken off the returns shown.`],
-    ];
-  }
-
-  /* ---------- paper portfolios ---------- */
+  /* ---------- paper portfolios (Model portfolios + all 11 sectors) ---------- */
   const curPf = () => PF.portfolios.find((p) => p.id === pfId) || PF.portfolios[0];
   const tiles = (el, list) => { el.innerHTML = list.map(([k, v, s, c]) => `<div class="tile"><div class="k">${esc(k)}</div><div class="v ${c || ""}">${esc(v)}</div><div class="s">${esc(s || "")}</div></div>`).join(""); };
   const table = (el, cols, rowsHtml, emptyMsg) => {
@@ -492,86 +474,171 @@
     `<td class="l">${esc(sectorTicker(p.sector))}${under ? sub(under) : ""}</td>`;
   const pull = (p) => (p.entry_status === "PASS_STRICT" ? "strict pullback" : "broad pullback");
 
-  function renderPortfolio() {
+  function renderPfSelects(pf) {
+    const groups = [];
+    PF.portfolios.forEach((p) => {
+      const gName = p.group || "Portfolios";
+      let g = groups.find((x) => x.name === gName);
+      if (!g) groups.push((g = { name: gName, items: [] }));
+      g.items.push(p);
+    });
+    const html = groups.map((g) =>
+      `<optgroup label="${esc(g.name)}">` +
+      g.items.map((p) => `<option value="${esc(p.id)}"${p.id === pf.id ? " selected" : ""}>${esc(p.name)}</option>`).join("") +
+      `</optgroup>`
+    ).join("");
+    ["pfSelect", "pfSelect2"].forEach((id) => { $(id).innerHTML = html; });
+  }
+
+  function resetEqRange(pf, presetDays = 0) {
+    const eq = (pf && pf.equity) || [];
+    const maxI = Math.max(0, eq.length - 1);
+    let sI = 0;
+    if (presetDays > 0 && eq.length > 1) {
+      const endMs = Date.parse(eq[maxI].date);
+      const cutMs = endMs - presetDays * 864e5;
+      sI = eq.findIndex((e) => Date.parse(e.date) >= cutMs);
+      if (sI < 0) sI = 0;
+      if (sI >= maxI) sI = Math.max(0, maxI - 1);
+    }
+    eqRange = [sI, maxI];
+    $("eqStart").max = String(maxI); $("eqEnd").max = String(maxI);
+    $("eqStart").value = String(sI); $("eqEnd").value = String(maxI);
+    document.querySelectorAll("#eqPresets .preset").forEach((b) => {
+      b.classList.toggle("active", Number(b.dataset.days) === presetDays);
+    });
+  }
+
+  function renderPortfolio(keepRange = false) {
     if (!PF || !PF.portfolios || !PF.portfolios.length) return;
     const pf = curPf(), s = pf.summary;
-    ["pfSelect", "pfSelect2"].forEach((id) => {
-      $(id).innerHTML = PF.portfolios.map((p) => `<option value="${esc(p.id)}"${p.id === pf.id ? " selected" : ""}>${esc(p.name)}</option>`).join("");
-    });
-    $("pfDesc").textContent = `${pf.description} Paper money: started ${fmtDate(pf.start_date, true)} with ${money(pf.start_cash)}.`;
+    renderPfSelects(pf);
+    const descTxt = `${pf.description} Paper money: started ${fmtDate(pf.start_date, true)} with ${money(pf.start_cash)}.`;
+    $("pfDesc").textContent = descTxt;
+    $("pfDesc2").textContent = descTxt;
+
     tiles($("openTiles"), [
-      ["Portfolio value", money(s.equity), `as of ${fmtDate(pf.last_date, true)}`],
+      ["Equity", money(s.equity), `as of ${fmtDate(pf.last_date, true)}`],
       ["Return since start", pctS(s.return_pct, 2), `S&P 500 over the same days: ${pctS(s.spy_return_pct, 2)}`, cls(s.return_pct)],
       ["Invested", pct(s.invested_pct, 0), `${money(s.cash)} in cash`],
       ["Open trades", String(s.n_open), `of ${pf.config.max_positions} slots`],
       ["Open profit / loss", moneyS(s.open_pnl), "marked at the last close", cls(s.open_pnl)],
     ]);
     table($("openTable"), [["Stock", 1], ["Sector", 1, "Sector ETF and rank on entry day"], ["Opened", 1],
-      ["Bought at", 0, "Share price paid, and the price now"], ["Call", 1, "The call that was sold: strike and expiry"],
+      ["Bought at", 0, "Share price paid, and the price now"], ["Call", 1, "The call that was sold: strike, expiry, and OCC contract"],
       ["Call sold at", 0, "Price received per share, and what the call costs now"], ["Breakeven"], ["Value", 0, "Shares less the call, at the last close"],
       ["Profit / loss"], ["Most it can make", 0, "Profit if the shares are called away at expiry"]],
       pf.open.map((p) => `<tr>${stockCell(p, "#" + p.entry_rank + " at entry, " + pull(p))}` +
         `<td class="l">${esc(fmtDate(p.entry_date))}${sub(fmt(p.shares, 0) + " shares")}</td>` +
         `<td>${money(p.entry_spot, 2)}${sub("now " + money(p.spot_now, 2))}</td>` +
-        `<td class="l">${money(p.strike, 2)} call${sub(fmtDate(p.expiry) + ", " + p.days_left + (p.days_left === 1 ? " day left" : " days left"))}</td>` +
+        `<td class="l">${money(p.strike, 2)} call${sub(fmtDate(p.expiry) + ", " + p.days_left + (p.days_left === 1 ? "d left" : "d left"))}${p.occ ? `<span class="sub2 occ">${esc(p.occ)}</span>` : ""}</td>` +
         `<td>${money(p.premium, 2)}${sub("now " + money(p.call_now, 2))}</td><td>${money(p.breakeven, 2)}</td><td>${money(p.value)}</td>` +
         `<td class="${cls(p.pnl)}">${moneyS(p.pnl)}${sub(pctS(p.pnl_pct, 2))}</td><td>${money(p.max_profit)}</td></tr>`),
-      "No open paper trades. New ones open when a stock passes the default rules.");
-    const log = (pf.log || []).slice(-10).reverse();
+      "No open paper trades in this portfolio today.");
+    const log = (pf.log || []).slice(-12).reverse();
     $("activity").innerHTML = log.length ? log.map((d) => `<div class="day"><div class="d">${esc(fmtDate(d.date, true))}</div><ul>${d.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>`).join("")
       : '<div class="empty">No activity yet.</div>';
 
-    tiles($("histTiles"), [
-      ["Return since start", pctS(s.return_pct, 2), `S&P 500: ${pctS(s.spy_return_pct, 2)}`, cls(s.return_pct)],
-      ["Closed trades", String(s.n_closed), s.n_closed ? `${pct(s.win_rate_pct, 0)} made money` : "none yet"],
-      ["Average return per trade", s.n_closed ? pctS(s.avg_trade_ret_pct, 2) : "–", "closed trades only"],
-      ["Realised profit / loss", moneyS(s.realized_pnl), "closed trades only", cls(s.realized_pnl)],
-      ["Largest fall from a peak", pct(s.max_drawdown_pct, 2), "on daily closes"],
-      ["Days tracked", String(s.days), `since ${fmtDate(pf.start_date, true)}`],
-    ]);
-    const nextExp = pf.open.map((p) => p.expiry).sort()[0];
-    table($("closedTable"), [["Stock", 1], ["Sector", 1], ["Held", 1], ["Shares"], ["Bought at", 0, "Share price paid, and the closing price on the expiry day"],
-      ["Call", 1, "The call that was sold: strike, and the price received per share"], ["Result", 1], ["Profit / loss"],
-      ["Stock alone", 0, "What the shares alone returned over the same days"]],
-      pf.closed.slice().reverse().map((p) => `<tr>${stockCell(p, pull(p))}` +
-        `<td class="l">${esc(fmtDate(p.entry_date, true))}${sub("to " + fmtDate(p.exit_date, true))}</td><td>${fmt(p.shares, 0)}</td>` +
-        `<td>${money(p.entry_spot, 2)}${sub("ended at " + money(p.exit_spot, 2))}</td>` +
-        `<td class="l">${money(p.strike, 2)} call${sub("sold at " + money(p.premium, 2))}</td>` +
-        `<td class="l">${esc(p.result)}</td><td class="${cls(p.pnl)}">${moneyS(p.pnl)}${sub(pctS(p.ret_pct, 2))}</td>` +
-        `<td class="${cls(p.stock_ret_pct)}">${pctS(p.stock_ret_pct, 2)}</td></tr>`),
-      nextExp ? `No closed trades yet. The first open trades expire on ${fmtDate(nextExp, true)}.` : "No closed trades yet.");
-    renderChart(pf);
+    if (!keepRange) resetEqRange(pf, 0);
+    renderHistoryWindow(pf);
   }
 
-  /* ---------- equity chart: portfolio vs S&P 500 ---------- */
-  function renderChart(pf) {
-    const el = $("equityChart"), eq = pf.equity || [];
-    if (eq.length < 2) { el.innerHTML = '<div class="empty">The chart appears once there are two days of history.</div>'; return; }
-    const a = eq.map((e) => (e.equity / pf.start_cash - 1) * 100), b = eq.map((e) => (ok(e.spy) ? (e.spy - 1) * 100 : null));
-    const all = a.concat(b.filter(ok), [0]);
+  function renderHistoryWindow(pf) {
+    const eqAll = pf.equity || [];
+    const maxI = Math.max(0, eqAll.length - 1);
+    const sI = Math.max(0, Math.min(eqRange[0], maxI));
+    const eI = Math.max(sI, Math.min(eqRange[1], maxI));
+    const eq = eqAll.slice(sI, eI + 1);
+    const d0 = eq.length ? eq[0].date : pf.start_date;
+    const d1 = eq.length ? eq[eq.length - 1].date : pf.last_date;
+
+    $("eqRangeLabel").textContent = `${fmtDate(d0, true)} – ${fmtDate(d1, true)}`;
+    const pctL = maxI > 0 ? (sI / maxI) * 100 : 0;
+    const pctR = maxI > 0 ? (eI / maxI) * 100 : 100;
+    $("eqFill").style.left = pctL + "%";
+    $("eqFill").style.width = Math.max(0, pctR - pctL) + "%";
+
+    const eq0 = eq.length ? eq[0].equity : pf.start_cash;
+    const eq1 = eq.length ? eq[eq.length - 1].equity : pf.start_cash;
+    const winRet = eq0 > 0 ? ((eq1 / eq0) - 1) * 100 : 0;
+    const spy0 = eq.length && ok(eq[0].spy) ? eq[0].spy : null;
+    const spy1 = eq.length && ok(eq[eq.length - 1].spy) ? eq[eq.length - 1].spy : null;
+    const spyWinRet = spy0 && spy1 ? ((spy1 / spy0) - 1) * 100 : null;
+    let peak = -1e18, mdd = 0;
+    eq.forEach((e) => { peak = Math.max(peak, e.equity); mdd = Math.min(mdd, e.equity / peak - 1); });
+
+    const allClosed = pf.closed || [];
+    const closedWin = allClosed.filter((c) => c.exit_date >= d0 && c.exit_date <= d1);
+    const wins = closedWin.filter((c) => c.pnl > 0);
+    const realPnl = closedWin.reduce((acc, c) => acc + (c.pnl || 0), 0);
+    const avgRet = closedWin.length ? closedWin.reduce((acc, c) => acc + (c.ret_pct || 0), 0) / closedWin.length : null;
+    const winRate = closedWin.length ? (wins.length / closedWin.length) * 100 : null;
+
+    tiles($("histTiles"), [
+      ["Ending equity", money(eq1), `from ${money(eq0)}`],
+      ["Window return", pctS(winRet, 2), `S&P 500: ${pctS(spyWinRet, 2)}`, cls(winRet)],
+      ["Closed trades", String(closedWin.length), closedWin.length ? `${pct(winRate, 0)} made money` : "none in window"],
+      ["Avg return / trade", closedWin.length ? pctS(avgRet, 2) : "–", "closed trades in window"],
+      ["Realised P/L", moneyS(realPnl), "closed trades in window", cls(realPnl)],
+      ["Max drawdown", pct(mdd * 100, 2), "within selected window"],
+    ]);
+
+    $("closedNote").textContent = `Showing ${closedWin.length} of ${allClosed.length} auditable real-OPRA trades (${fmtDate(d0, true)} – ${fmtDate(d1, true)})`;
+    table($("closedTable"), [
+      ["Stock", 1], ["Sector", 1], ["Held", 1], ["Shares"],
+      ["Bought / Ended", 0, "Real entry close and expiry close"],
+      ["Call (OCC contract)", 1, "Exact OCC option contract and real OPRA premium received"],
+      ["Result", 1], ["Profit / loss"], ["Stock alone", 0, "Buy-and-hold stock return over the exact same dates"],
+    ],
+      closedWin.slice().reverse().map((p) => `<tr>${stockCell(p, pull(p))}` +
+        `<td class="l">${esc(fmtDate(p.entry_date, true))}${sub("to " + fmtDate(p.exit_date, true))}</td><td>${fmt(p.shares, 0)}</td>` +
+        `<td>${money(p.entry_spot, 2)}${sub("ended " + money(p.exit_spot, 2))}</td>` +
+        `<td class="l">${money(p.strike, 2)} call · sold ${money(p.premium, 2)}${p.dividends > 0 ? ` · div ${money(p.dividends, 0)}` : ""}` +
+          `${p.occ ? `<span class="sub2 occ">${esc(p.occ)}</span>` : ""}</td>` +
+        `<td class="l">${esc(p.result)}</td><td class="${cls(p.pnl)}">${moneyS(p.pnl)}${sub(pctS(p.ret_pct, 2))}</td>` +
+        `<td class="${cls(p.stock_ret_pct)}">${pctS(p.stock_ret_pct, 2)}</td></tr>`),
+      "No closed trades in the selected time window.");
+
+    renderChart(pf, eq);
+  }
+
+  /* ---------- equity chart ($): portfolio equity vs S&P 500 scaled to window start ---------- */
+  function renderChart(pf, eq) {
+    const el = $("equityChart");
+    if (!eq || eq.length < 2) { el.innerHTML = '<div class="empty">Select at least two dates to display the equity curve.</div>'; return; }
+    const eq0 = eq[0].equity;
+    const spy0 = ok(eq[0].spy) ? eq[0].spy : null;
+    const a = eq.map((e) => e.equity);
+    const b = eq.map((e) => (spy0 && ok(e.spy) ? eq0 * (e.spy / spy0) : null));
+    const all = a.concat(b.filter(ok));
     let lo = Math.min.apply(null, all), hi = Math.max.apply(null, all);
-    const span = Math.max(hi - lo, 0.5), step = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50].find((x) => span / x <= 6) || 100;
+    const pad = Math.max((hi - lo) * 0.08, 2500);
+    lo -= pad; hi += pad;
+    const span = hi - lo;
+    const step = [1000, 2000, 5000, 10000, 20000, 25000, 50000, 100000, 200000, 500000].find((x) => span / x <= 6) || 1000000;
     lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
-    const W = 900, H = 300, L = 48, R = 96, T = 12, B = 28, n = eq.length;
+    const W = 900, H = 310, L = 76, R = 112, T = 14, B = 28, n = eq.length;
     const x = (i) => L + ((W - L - R) * i) / (n - 1), y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
     const path = (arr) => arr.map((v, i) => (ok(v) ? `${i && ok(arr[i - 1]) ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}` : "")).join("");
     let grid = "";
     for (let v = lo; v <= hi + 1e-9; v += step) {
-      grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="${Math.abs(v) < 1e-9 ? 1.5 : 1}"/>` +
-        `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="var(--text-3)">${pctS(v, step < 1 ? 1 : 0)}</text>`;
+      grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/>` +
+        `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11.5" fill="var(--text-3)">${money(v, 0)}</text>`;
     }
-    const ticks = [0, Math.floor((n - 1) / 2), n - 1].filter((v, i, arr) => arr.indexOf(v) === i);
-    const xl = ticks.map((i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === 0 ? "start" : i === n - 1 ? "end" : "middle"}" font-size="12" fill="var(--text-3)">${esc(fmtDate(eq[i].date, true))}</text>`).join("");
+    const ticks = [0, Math.floor((n - 1) / 3), Math.floor((2 * (n - 1)) / 3), n - 1].filter((v, i, arr) => arr.indexOf(v) === i);
+    const xl = ticks.map((i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === 0 ? "start" : i === n - 1 ? "end" : "middle"}" font-size="11.5" fill="var(--text-3)">${esc(fmtDate(eq[i].date, true))}</text>`).join("");
     const la = a[n - 1], lbI = b.map(ok).lastIndexOf(true), lb = lbI >= 0 ? b[lbI] : null;
     let ya = y(la), yb = ok(lb) ? y(lb) : null;
-    if (yb != null && Math.abs(ya - yb) < 16) { const m = (ya + yb) / 2, up = ya <= yb; ya = m + (up ? -8 : 8); yb = m + (up ? 8 : -8); }
-    el.innerHTML = `<div class="legend"><span><i style="background:var(--series-1)"></i>${esc(pf.name)} (paper)</span><span><i style="background:var(--series-2)"></i>S&amp;P 500 with dividends</span></div>` +
-      `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Percent change since the start: ${esc(pf.name)} ${pctS(la, 2)}, S&P 500 ${pctS(lb, 2)}">${grid}${xl}` +
+    if (yb != null && Math.abs(ya - yb) < 18) { const m = (ya + yb) / 2, up = ya <= yb; ya = m + (up ? -9 : 9); yb = m + (up ? 9 : -9); }
+    el.innerHTML = `<div class="legend"><span><i style="background:var(--series-1)"></i>${esc(pf.name)} (${money(la, 0)})</span>` +
+      `<span><i style="background:var(--series-2)"></i>S&amp;P 500 scaled to window start${ok(lb) ? ` (${money(lb, 0)})` : ""}</span></div>` +
+      `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Equity curve: ${esc(pf.name)} ${money(la, 0)}">${grid}${xl}` +
       `<path d="${path(b)}" fill="none" stroke="var(--series-2)" stroke-width="2" stroke-linejoin="round"/>` +
       `<path d="${path(a)}" fill="none" stroke="var(--series-1)" stroke-width="2.5" stroke-linejoin="round"/>` +
-      `<text x="${W - R + 8}" y="${ya + 4}" font-size="12.5" font-weight="650" fill="var(--text)">${pctS(la, 2)}</text>` +
-      (yb != null ? `<text x="${W - R + 8}" y="${yb + 4}" font-size="12.5" fill="var(--text-2)">${pctS(lb, 2)} S&amp;P</text>` : "") +
-      `<g id="hov" visibility="hidden"><line id="hovL" y1="${T}" y2="${H - B}" stroke="var(--line-strong)"/><circle id="hovB" r="4" fill="var(--series-2)" stroke="var(--surface)" stroke-width="2"/>` +
+      `<text x="${W - R + 8}" y="${ya + 4}" font-size="12" font-weight="650" fill="var(--text)">${money(la, 0)}</text>` +
+      (yb != null ? `<text x="${W - R + 8}" y="${yb + 4}" font-size="12" fill="var(--text-2)">${money(lb, 0)} S&amp;P</text>` : "") +
+      `<g id="hov" visibility="hidden"><line id="hovL" y1="${T}" y2="${H - B}" stroke="var(--line-strong)"/>` +
+      `<circle id="hovB" r="4" fill="var(--series-2)" stroke="var(--surface)" stroke-width="2"/>` +
       `<circle id="hovA" r="4.5" fill="var(--series-1)" stroke="var(--surface)" stroke-width="2"/></g>` +
       `<rect id="hit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg>`;
     const svg = el.querySelector("svg"), hov = svg.querySelector("#hov"), tip = $("tip");
@@ -583,7 +650,11 @@
       svg.querySelector("#hovA").setAttribute("cx", x(i)); svg.querySelector("#hovA").setAttribute("cy", y(a[i]));
       const hb = svg.querySelector("#hovB");
       if (ok(b[i])) { hb.setAttribute("visibility", "inherit"); hb.setAttribute("cx", x(i)); hb.setAttribute("cy", y(b[i])); } else hb.setAttribute("visibility", "hidden");
-      tip.innerHTML = `<div class="t">${esc(fmtDate(eq[i].date, true))}</div><div>${esc(pf.name)}: <b>${pctS(a[i], 2)}</b> (${money(eq[i].equity)})</div><div>S&amp;P 500: <b>${pctS(b[i], 2)}</b></div>`;
+      const retA = ((a[i] / eq0) - 1) * 100;
+      const retB = ok(b[i]) ? ((b[i] / eq0) - 1) * 100 : null;
+      tip.innerHTML = `<div class="t">${esc(fmtDate(eq[i].date, true))}</div>` +
+        `<div>${esc(pf.name)}: <b>${money(a[i], 0)}</b> (${pctS(retA, 2)})</div>` +
+        (ok(b[i]) ? `<div>S&amp;P 500: <b>${money(b[i], 0)}</b> (${pctS(retB, 2)})</div>` : "");
       tip.hidden = false;
       const tw = tip.offsetWidth, left = ev.clientX + 14 + tw > window.innerWidth ? ev.clientX - tw - 14 : ev.clientX + 14;
       tip.style.left = left + "px"; tip.style.top = ev.clientY + 14 + "px";
@@ -592,41 +663,7 @@
     svg.querySelector("#hit").addEventListener("mouseleave", () => { hov.setAttribute("visibility", "hidden"); tip.hidden = true; });
   }
 
-  /* ---------- about ---------- */
-  function renderEntrySteps() {
-    const pc = PF && PF.portfolios && PF.portfolios[0];
-    if (!pc) { $("entrySteps").innerHTML = "<li>The paper portfolios could not be loaded.</li>"; return; }
-    const r = DATA.rules, cfg = pc.config, n = cfg.max_positions;
-    const styleO = DATA.strike_styles.find((o) => o.style === cfg.strike_style) || DATA.strike_styles[0];
-    const rules = defaultRulesText();
-    const checks = ["Earnings", "Liquidity", "Option volatility", "Quality", "PEG (Tech & Growth only)", "Stock volatility", "Sector sentiment", "Pullback"]
-      .map((k) => rules.find((x) => x[0] === k)).filter(Boolean);
-    const steps = [
-      ["Read the market.", `The 0-to-6 gauge gives the regime and target delta. Today the regime is ${DATA.gauge.regime} and the target is ${fmt(styleO.delta, 2)}.`],
-      ["Pick the expiry for each stock.", `The listed expiry closest to ${r.target_dte} days away, between ${r.min_dte} and ${r.max_dte} days.`],
-      ["Pick the strike.", "The call whose delta is closest to the target. Calls priced at $0.10 or less are ignored."],
-      ["Run the checks.", "All of them must pass:", checks],
-      ["Rank the stocks that pass.", "Strict pullbacks first, then broad, each ordered by the ranking score."],
-      ["Settle the book first.", "Cash earns interest, dividends are credited, and expired trades are closed."],
-      ["Fill empty slots.", `Buying stops at ${n} positions. “One per sector” holds at most one stock per S&P sector.`],
-      ["Size the position.", `Each slot is ${n === 10 ? "one tenth" : "1/" + n} of the portfolio's value, bought in whole lots of 100 shares.`],
-      ["Hold to expiry.", "At expiry the shares are called away at the strike if the stock closed above it; otherwise they are sold at that day's close."],
-    ];
-    $("entrySteps").innerHTML = steps.map(([h, t, list]) => `<li><strong>${esc(h)}</strong> ${esc(t)}` +
-      (list ? "<ul>" + list.map(([k, x]) => `<li>${esc(k)}: ${esc(x)}</li>`).join("") + "</ul>" : "") + "</li>").join("");
-    const ex = pc.open[0] || pc.closed[pc.closed.length - 1];
-    $("entryExample").textContent = !ex ? "" : `Example: on ${fmtDate(ex.entry_date, true)}, ${ex.t} closed at ${money(ex.entry_spot, 2)}. The “${pc.name}” portfolio bought ${fmt(ex.shares, 0)} shares ` +
-      `(${ex.contracts} ${ex.contracts === 1 ? "lot" : "lots"}) and sold ${ex.contracts} ${money(ex.strike, 2)} ${ex.contracts === 1 ? "call" : "calls"} expiring ${fmtDate(ex.expiry, true)} at ${money(ex.premium, 2)} a share.`;
-  }
-
-  function renderAbout() {
-    $("rulesList").innerHTML = defaultRulesText().map(([name, text]) => `<li><strong>${esc(name)}:</strong> ${esc(text)}</li>`).join("");
-    renderEntrySteps();
-    const st = DATA.strike_table || [];
-    const defStyle = DATA.default_strike_style;
-    $("styleTable").innerHTML = st.length ? `<thead><tr><th class="l">Regime</th><th>Gauge score</th><th>Target delta</th></tr></thead><tbody>` +
-      st.map((b) => `<tr${b.name === DATA.gauge.regime ? ' style="font-weight:650"' : ""}><td class="l">${esc(b.name)}${b.name === DATA.gauge.regime ? " (now)" : ""}</td><td>${fmt(b.from, 2)} to ${fmt(b.below, 2)}</td><td>${fmt(b[defStyle], 2)}</td></tr>`).join("") + "</tbody>" : "";
-    $("styleTable").closest(".tablewrap").hidden = !st.length;
+  function renderFooter() {
     const fails = (DATA.failed || []).length ? ` · no data today for ${DATA.failed.join(", ")}` : "";
     $("footNote").textContent = (check.ok ? `Page calculation matches the daily scan on all ${check.n} default picks` : "Warning: page calculation differs from daily scan") +
       ` · ${DATA.quoted} of ${DATA.stocks.length} stocks had live option quotes${fails}`;
@@ -690,14 +727,31 @@
     $("chartClose").addEventListener("click", closeChartModal);
     $("chartBackdrop").addEventListener("click", closeChartModal);
     window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("chartModal").hidden) closeChartModal(); });
-    ["pfSelect", "pfSelect2"].forEach((id) => $(id).addEventListener("change", (e) => { pfId = e.target.value; renderPortfolio(); }));
+    ["pfSelect", "pfSelect2"].forEach((id) => $(id).addEventListener("change", (e) => { pfId = e.target.value; renderPortfolio(false); }));
+
+    const onSlider = (which) => {
+      let sI = Number($("eqStart").value), eI = Number($("eqEnd").value);
+      if (which === "start" && sI >= eI) { sI = Math.max(0, eI - 1); $("eqStart").value = String(sI); }
+      if (which === "end" && eI <= sI) { eI = Math.min(Number($("eqEnd").max), sI + 1); $("eqEnd").value = String(eI); }
+      eqRange = [sI, eI];
+      document.querySelectorAll("#eqPresets .preset").forEach((b) => b.classList.remove("active"));
+      if (PF && PF.portfolios && PF.portfolios.length) renderHistoryWindow(curPf());
+    };
+    $("eqStart").addEventListener("input", () => onSlider("start"));
+    $("eqEnd").addEventListener("input", () => onSlider("end"));
+    $("eqPresets").addEventListener("click", (e) => {
+      const btn = e.target.closest(".preset");
+      if (!btn || !PF || !PF.portfolios || !PF.portfolios.length) return;
+      resetEqRange(curPf(), Number(btn.dataset.days) || 0);
+      renderHistoryWindow(curPf());
+    });
   }
 
   const get = (url) => fetch(url, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(url + " " + r.status); return r.json(); });
   Promise.all([get("data/latest.json"), get("data/portfolio.json").catch(() => null)]).then(([d, pf]) => {
     DATA = d; PF = pf; P = load(); check = selfCheck();
     pfId = PF && PF.portfolios && PF.portfolios.length ? PF.portfolios[0].id : null;
-    wire(); renderHeader(); renderControls(); renderScreener(); renderPortfolio(); renderAbout();
+    wire(); renderHeader(); renderControls(); renderScreener(); renderPortfolio(false); renderFooter();
     showTab(location.hash.slice(1) || "screener", false);
     window.__cc = { DATA, PF, check, compute, params: () => P };
   }).catch((err) => {

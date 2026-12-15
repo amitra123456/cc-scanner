@@ -25,22 +25,37 @@
     {
       "id": "top",
       "name": "Top ranked",
-      "description": "Takes the best-ranked passing picks, whatever their sector.",
+      "group": "Model portfolios",
+      "description": "Takes the best-ranked passing picks across all sectors (up to 10 positions).",
       "start_cash": 1000000,
       "max_positions": 10,
       "max_per_sector": null,
+      "only_sector": null,
       "strike_style": "steady",
       "fill_fraction_of_spread": 0.25
     },
     {
       "id": "sector",
       "name": "One per sector",
-      "description": "Same rules, but holds at most one stock per S&P sector.",
+      "group": "Model portfolios",
+      "description": "Same optimal rules, holding at most one stock per S&P sector.",
       "start_cash": 1000000,
       "max_positions": 10,
       "max_per_sector": 1,
+      "only_sector": null,
       "strike_style": "steady",
       "fill_fraction_of_spread": 0.25
-    }
+    },
+    {"id": "sec_XLK", "name": "XLK — Information Technology", "group": "By sector", "description": "Optimal covered-call rules on Information Technology (XLK) stocks only.", "start_cash": 1000000, "max_positions": 10, "max_per_sector": null, "only_sector": "Information Technology", "strike_style": "steady", "fill_fraction_of_spread": 0.25},
+    {"id": "sec_XLF", "name": "XLF — Financials", "group": "By sector", "description": "Optimal covered-call rules on Financials (XLF) stocks only.", "start_cash": 1000000, "max_positions": 10, "max_per_sector": null, "only_sector": "Financials", "strike_style": "steady", "fill_fraction_of_spread": 0.25},
+    {"id": "sec_XLE", "name": "XLE — Energy", "group": "By sector", "description": "Optimal covered-call rules on Energy (XLE) stocks only.", "start_cash": 1000000, "max_positions": 10, "max_per_sector": null, "only_sector": "Energy", "strike_style": "steady", "fill_fraction_of_spread": 0.25},
+    {"id": "sec_XLV", "name": "XLV — Health Care", "group": "By sector", "description": "Optimal covered-call rules on Health Care (XLV) stocks only.", "start_cash": 1000000, "max_positions": 10, "max_per_sector": null, "only_sector": "Health Care", "strike_style": "steady", "fill_fraction_of_spread": 0.25},
+    {"id": "sec_XLI", "name": "XLI — Industrials", "group": "By sector", "description": "Optimal covered-call rules on Industrials (XLI) stocks only.", "start_cash": 1000000, "max_positions": 10, "max_per_sector": null, "only_sector": "Industrials", "strike_style": "steady", "fill_fraction_of_spread": 0.25},
+    {"id": "sec_XLY", "name": "XLY — Consumer Discretionary", "group": "By sector", "description": "Optimal covered-call rules on Consumer Discretionary (XLY) stocks only.", "start_cash": 1000000, "max_positions": 10, "max_per_sector": null, "only_sector": "Consumer Discretionary", "strike_style": "steady", "fill_fraction_of_spread": 0.25},
+    {"id": "sec_XLC", "name": "XLC — Communication Services", "group": "By sector", "description": "Optimal covered-call rules on Communication Services (XLC) stocks only.", "start_cash": 1000000, "max_positions": 10, "max_per_sector": null, "only_sector": "Communication Services", "strike_style": "steady", "fill_fraction_of_spread": 0.25},
+    {"id": "sec_XLP", "name": "XLP — Consumer Staples", "group": "By sector", "description": "Optimal covered-call rules on Consumer Staples (XLP) stocks only.", "start_cash": 1000000, "max_positions": 10, "max_per_sector": null, "only_sector": "Consumer Staples", "strike_style": "steady", "fill_fraction_of_spread": 0.25},
+    {"id": "sec_XLB", "name": "XLB — Materials", "group": "By sector", "description": "Optimal covered-call rules on Materials (XLB) stocks only.", "start_cash": 1000000, "max_positions": 10, "max_per_sector": null, "only_sector": "Materials", "strike_style": "steady", "fill_fraction_of_spread": 0.25},
+    {"id": "sec_XLU", "name": "XLU — Utilities", "group": "By sector", "description": "Optimal covered-call rules on Utilities (XLU) stocks only.", "start_cash": 1000000, "max_positions": 10, "max_per_sector": null, "only_sector": "Utilities", "strike_style": "steady", "fill_fraction_of_spread": 0.25},
+    {"id": "sec_XLRE", "name": "XLRE — Real Estate", "group": "By sector", "description": "Optimal covered-call rules on Real Estate (XLRE) stocks only.", "start_cash": 1000000, "max_positions": 10, "max_per_sector": null, "only_sector": "Real Estate", "strike_style": "steady", "fill_fraction_of_spread": 0.25}
   ]
 }

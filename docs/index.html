@@ -21,8 +21,7 @@
 <div class="notice" role="note">
   <div class="wrap">
     <strong>Not investment advice.</strong> This page shows what a fixed set of rules produces, and a record of
-    <strong>paper trades</strong> only. In backtests on real option prices these rules did not beat the S&amp;P 500.
-    <a href="#about" data-tab-link="about">Read the details</a>.
+    <strong>paper trades</strong> only on real historical option &amp; stock prices.
   </div>
 </div>
 
@@ -49,7 +48,6 @@
     <button role="tab" data-tab="screener" aria-selected="true">Screener</button>
     <button role="tab" data-tab="open" aria-selected="false">Open trades</button>
     <button role="tab" data-tab="history" aria-selected="false">History</button>
-    <button role="tab" data-tab="about" aria-selected="false">About</button>
   </nav>
 
   <section id="tab-screener" class="tabpanel" role="tabpanel">
@@ -78,7 +76,7 @@
   </section>
 
   <section id="tab-open" class="tabpanel" role="tabpanel" hidden>
-    <div class="pf-pick"><label for="pfSelect">Paper portfolio</label><select id="pfSelect"></select><span class="muted" id="pfDesc"></span></div>
+    <div class="card pf-pick"><label for="pfSelect">Paper portfolio</label><select id="pfSelect"></select><span class="muted small" id="pfDesc"></span></div>
     <div class="tiles" id="openTiles"></div>
     <h2>Open paper trades</h2>
     <div class="tablewrap card"><table id="openTable" class="data"></table></div>
@@ -87,50 +85,34 @@
   </section>
 
   <section id="tab-history" class="tabpanel" role="tabpanel" hidden>
-    <div class="pf-pick"><label for="pfSelect2">Paper portfolio</label><select id="pfSelect2"></select></div>
+    <div class="card pf-pick"><label for="pfSelect2">Paper portfolio</label><select id="pfSelect2"></select><span class="muted small" id="pfDesc2"></span></div>
     <div class="tiles" id="histTiles"></div>
-    <h2>Value since the start</h2>
-    <div class="card chartcard"><div id="equityChart" class="chart"></div></div>
-    <h2>Closed paper trades</h2>
+    <div class="result-head">
+      <h2>Equity</h2>
+      <div class="range-presets" id="eqPresets">
+        <button type="button" class="preset" data-days="30">1M</button>
+        <button type="button" class="preset" data-days="90">3M</button>
+        <button type="button" class="preset" data-days="180">6M</button>
+        <button type="button" class="preset" data-days="365">1Y</button>
+        <button type="button" class="preset active" data-days="0">2Y</button>
+      </div>
+    </div>
+    <div class="card chartcard">
+      <div class="range-bar">
+        <span class="range-lbl" id="eqRangeLabel">–</span>
+        <div class="dual-range">
+          <div class="dual-track"><div class="dual-fill" id="eqFill"></div></div>
+          <input type="range" id="eqStart" min="0" max="100" value="0" aria-label="Start date">
+          <input type="range" id="eqEnd" min="0" max="100" value="100" aria-label="End date">
+        </div>
+      </div>
+      <div id="equityChart" class="chart"></div>
+    </div>
+    <div class="result-head">
+      <h2>Closed Trades</h2>
+      <div class="muted small" id="closedNote"></div>
+    </div>
     <div class="tablewrap card"><table id="closedTable" class="data"></table></div>
-  </section>
-
-  <section id="tab-about" class="tabpanel prose" role="tabpanel" hidden>
-    <h2>What this page is</h2>
-    <p>Every trading day after the close, a scheduled job scans 200 large, liquid U.S. stocks and applies a fixed set of
-      covered-call rules. The page shows the market regime, sector rankings, the stocks that pass today's optimal rules, and a paper-trade record.</p>
-    <h2>The default rules</h2>
-    <ul id="rulesList"></ul>
-    <h2>Market regime and target delta</h2>
-    <p>The regime comes from a simple gauge scored 0 to 6: whether SPY and QQQ are above their 100- and 200-day averages
-      (up to 3 points) plus the level of the VIX (up to 3 points). The gauge sets today's target delta automatically:</p>
-    <div class="tablewrap card"><table class="data" id="styleTable"></table></div>
-    <h2>Paper trades</h2>
-    <ul>
-      <li>Two model portfolios of $1,000,000 in paper money, each holding up to 10 positions of equal size.</li>
-      <li>"Top ranked" takes the best-ranked passing picks. "One per sector" holds at most one stock per S&amp;P sector.</li>
-      <li>Both always follow the default rules.</li>
-      <li>Idle cash earns the 13-week T-bill rate. Dividends are credited on the ex-dividend date.</li>
-      <li>The comparison is the S&amp;P 500 with dividends (SPY), from the same start date.</li>
-    </ul>
-    <h2>How a paper trade is entered, step by step</h2>
-    <p>Each trading day after the close, in this order:</p>
-    <ol id="entrySteps"></ol>
-    <p class="muted" id="entryExample"></p>
-    <h2>Limits</h2>
-    <ul>
-      <li>Prices, fundamentals, earnings dates and option quotes come from Yahoo Finance and are not verified. Quotes are
-        closing snapshots; check live prices before doing anything.</li>
-      <li>A stock whose next earnings date is unknown does not pass the earnings check.</li>
-      <li>The quality score uses today's analyst targets and ratings. It has never been backtested.</li>
-      <li>Stocks going ex-dividend are not treated differently, apart from adding the dividend to the return.</li>
-      <li>Paper trades ignore taxes, early assignment and the difficulty of filling large orders.</li>
-    </ul>
-    <h2>Disclaimer</h2>
-    <p>This page is for information and education only. It is not investment, tax or legal advice, and nothing here is a
-      recommendation to buy or sell any security. Covered calls can lose most of the amount invested: the premium is the only
-      protection if a stock falls. This project is independent. It was inspired by methods described publicly on the Covered
-      Calls Advisor blog and is not affiliated with it.</p>
   </section>
 </main>
 
