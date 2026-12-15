@@ -1,11 +1,12 @@
-name: Daily scan
+name: Twice-Daily CC Scan (12:30 PM & 3:30 PM ET)
 
-# Scans the 100 stocks after the U.S. close, updates the paper portfolios, and commits docs/data
-# so the GitHub Pages site shows the new day.
+# Scans the 100/200 stocks at 12:30 PM ET and 3:30 PM ET on trading days, updates the paper portfolios,
+# and commits docs/data so Trading-UI (/cc-scanner) and GitHub Pages show fresh intraday & close data.
 
 on:
   schedule:
-    - cron: "20 21 * * 1-5"   # 21:20 UTC, Monday to Friday (4:20 pm New York in winter, 5:20 pm in summer)
+    # 12:30 PM ET (16:30 UTC EDT / 17:30 UTC EST) and 3:30 PM ET (19:30 UTC EDT / 20:30 UTC EST), Mon-Fri
+    - cron: "30 16,17,19,20 * * 1-5"
   workflow_dispatch:
   push:
     branches: [main]
@@ -38,16 +39,42 @@ jobs:
           cache: pip
           cache-dependency-path: site_job/requirements.txt
 
+      - name: Check ET Schedule Window (12:30 PM / 3:30 PM ET)
+        id: et_guard
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python - << 'EOF'
+          import os
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+
+          if os.getenv("EVENT_NAME") != "schedule":
+              with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+                  fh.write("should_run=true\n")
+              raise SystemExit(0)
+
+          now_et = datetime.now(ZoneInfo("America/New_York"))
+          print(f"Current ET time: {now_et.strftime('%Y-%m-%d %H:%M:%S %Z')}")
+          ok = (now_et.weekday() < 5) and (now_et.hour in (12, 15))
+          print(f"Window match (12:xx or 15:xx ET): {ok}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"should_run={'true' if ok else 'false'}\n")
+          EOF
+
       - name: Install
+        if: steps.et_guard.outputs.should_run == 'true'
         run: pip install -r site_job/requirements.txt
 
       - name: Test the job's logic
+        if: steps.et_guard.outputs.should_run == 'true'
         run: |
           python site_job/test_prices.py
           python site_job/test_paper.py
 
       # The result line (or the reason for a failure) is published as a note on the run, which anyone can read.
       - name: Scan and update the paper portfolios
+        if: steps.et_guard.outputs.should_run == 'true'
         shell: bash
         env:
           PYTHONWARNINGS: ignore
@@ -60,6 +87,7 @@ jobs:
           fi
 
       - name: Commit the new data
+        if: steps.et_guard.outputs.should_run == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -67,12 +95,13 @@ jobs:
           if git diff --cached --quiet; then
             echo "No data change."
           else
-            git commit -m "Daily scan $(date -u +%F)"
+            git commit -m "Scheduled CC scan $(date -u +'%F %H:%M UTC')"
             git pull --rebase
             git push
           fi
 
       - name: Ask GitHub Pages to rebuild
+        if: steps.et_guard.outputs.should_run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/${{ github.repository }}/pages/builds" || echo "Pages is not switched on yet, or it rebuilds on its own."
