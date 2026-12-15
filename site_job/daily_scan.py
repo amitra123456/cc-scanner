@@ -94,17 +94,42 @@ def fetch_stock(symbol: str, as_of: dt.date) -> dict:
         raise ValueError(f"no close for {as_of} (latest is {close.index[-1].date()})")
     spot = float(close.iloc[-1])
     hv20 = _compute_hv(close, 20)
-    ema50 = float(close.ewm(span=50, adjust=False).mean().iloc[-1])
+    e20_s = close.ewm(span=20, adjust=False).mean()
+    e50_s = close.ewm(span=50, adjust=False).mean()
+    e200_s = close.ewm(span=200, adjust=False).mean()
+    ema20 = float(e20_s.iloc[-1])
+    ema50 = float(e50_s.iloc[-1])
+    ema200 = float(e200_s.iloc[-1])
+    chg_1d = _num((spot / float(close.iloc[-2]) - 1) * 100, 2)
+    vol_ratio_3d = None
+    if "Volume" in hist.columns and len(hist) >= 4:
+        vol_today = float(hist["Volume"].iloc[-1])
+        vol_3d_avg = float(hist["Volume"].iloc[-4:-1].mean())
+        if vol_3d_avg > 0:
+            vol_ratio_3d = _num(vol_today / vol_3d_avg, 2)
+    green_high_vol = bool(chg_1d is not None and chg_1d > 0 and vol_ratio_3d is not None and vol_ratio_3d > 1.0)
+    tail_n = min(90, len(close))
+    chart = {
+        "d": [idx.strftime("%Y-%m-%d") for idx in close.index[-tail_n:]],
+        "c": [_num(v, 2) for v in close.iloc[-tail_n:]],
+        "e20": [_num(v, 2) for v in e20_s.iloc[-tail_n:]],
+        "e50": [_num(v, 2) for v in e50_s.iloc[-tail_n:]],
+        "e200": [_num(v, 2) for v in e200_s.iloc[-tail_n:]],
+    }
     info = tk.info or {}
     fund_passed, fmeta = _evaluate_fundamentals(info, spot)
     next_earn = _get_next_earnings_date(tk)
     ex_div, qtr_div = _get_upcoming_ex_div(info)
     out = {
         "t": symbol, "name": info.get("shortName") or symbol, "sector": SP_SECTOR.get(symbol, fmeta["Sector"]),
-        "spot": _num(spot, 2), "rsi14": _compute_rsi(close, 14), "hv20": hv20, "ema50": _num(ema50, 2),
+        "spot": _num(spot, 2), "rsi14": _compute_rsi(close, 14), "hv20": hv20,
+        "ema20": _num(ema20, 2), "ema50": _num(ema50, 2), "ema200": _num(ema200, 2),
         "below_ema50": bool(spot < ema50),
-        "chg_1d": _num((spot / float(close.iloc[-2]) - 1) * 100, 2),
+        "chg_1d": chg_1d,
         "chg_1m": _num((spot / float(close.iloc[-22]) - 1) * 100, 1),
+        "vol_ratio_3d": vol_ratio_3d,
+        "green_high_vol": green_high_vol,
+        "chart": chart,
         "next_earnings": next_earn.isoformat() if next_earn else None,
         "ex_div": ex_div.isoformat() if ex_div else None, "div": _num(qtr_div, 3),
         "fund6": int(fund_passed), "fund_flags": fmeta["FundFlags"], "upside": fmeta["Upside%"],

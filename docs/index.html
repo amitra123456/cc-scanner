@@ -27,22 +27,22 @@
 </div>
 
 <main class="wrap">
-  <section class="regime card" aria-label="Market regime">
-    <div class="regime-main">
-      <div class="label">Market regime</div>
-      <div class="regime-name" id="regimeName">–</div>
-      <div class="gauge" aria-hidden="true"><div class="gauge-track" id="gaugeTrack"></div><div class="gauge-marker" id="gaugeMarker"></div></div>
-      <div class="gauge-ends"><span>Very bearish</span><span id="gaugeScore"></span><span>Very bullish</span></div>
-    </div>
-    <div class="regime-facts" id="regimeFacts"></div>
-    <fieldset class="styles">
-      <legend>Strike style: your choice</legend>
-      <div id="styleOptions"></div>
-      <div class="custom-delta" id="customDeltaRow" hidden>
-        <label for="customDelta">Target delta <output id="customDeltaOut">0.55</output></label>
-        <input type="range" id="customDelta" min="0.20" max="0.85" step="0.01" value="0.55">
+  <section class="regime card" aria-label="Market regime and sector rankings">
+    <div class="regime-top">
+      <div class="regime-main">
+        <div class="regime-head">
+          <span class="label">Market regime</span>
+          <span class="regime-score" id="gaugeScore"></span>
+        </div>
+        <div class="regime-name" id="regimeName">–</div>
+        <div class="gauge" aria-hidden="true"><div class="gauge-track" id="gaugeTrack"></div><div class="gauge-marker" id="gaugeMarker"></div></div>
       </div>
-    </fieldset>
+      <div class="regime-facts" id="regimeFacts"></div>
+    </div>
+    <div class="sector-rank-wrap">
+      <div class="label">Sector rankings (3M RS vs SPY)</div>
+      <div class="sector-strip" id="sectorStrip"></div>
+    </div>
   </section>
 
   <nav class="tabs" role="tablist" aria-label="Sections">
@@ -53,73 +53,28 @@
   </nav>
 
   <section id="tab-screener" class="tabpanel" role="tabpanel">
-    <details class="card params" open>
-      <summary>Filters and parameters <span class="muted" id="paramsNote"></span></summary>
-      <div class="param-grid">
-        <div class="field wide">
-          <div class="field-label">Sectors
-            <button type="button" class="link" id="secAll">all</button> ·
-            <button type="button" class="link" id="secNone">none</button>
-          </div>
-          <div class="chips" id="sectorChips"></div>
-        </div>
-        <div class="field">
-          <label for="pShow">Show</label>
-          <select id="pShow">
-            <option value="pass">Passing picks only</option>
-            <option value="near">Passing and near misses</option>
-            <option value="all">All 200 stocks</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="pView">Sector view</label>
-          <select id="pView">
-            <option value="all">All candidates, ranked</option>
-            <option value="one">One per sector (top pick in each)</option>
-            <option value="group">Grouped by sector</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="pPullback">Pullback needed</label>
-          <select id="pPullback">
-            <option value="either">Strict or broad</option>
-            <option value="strict">Strict only</option>
-            <option value="none">Not required</option>
-          </select>
-        </div>
-        <div class="field"><label for="pRsi">Strict pullback: RSI(14) below</label><input type="number" id="pRsi" min="10" max="70" step="1"></div>
-        <div class="field"><label for="pHv">Max 20-day volatility %</label><input type="number" id="pHv" min="10" max="150" step="1"></div>
-        <div class="field"><label for="pQual">Min quality score (of 6)</label><input type="number" id="pQual" min="0" max="6" step="1"></div>
-        <div class="field"><label for="pPeg">Max PEG (Tech &amp; Growth only)</label><input type="number" id="pPeg" min="0.5" max="10" step="0.1"></div>
-        <div class="field"><label for="pSpread">Max option spread %</label><input type="number" id="pSpread" min="1" max="100" step="1"></div>
-        <div class="field"><label for="pOi">Min open interest</label><input type="number" id="pOi" min="0" max="5000" step="50"></div>
-        <div class="field"><label for="pIv">Min implied volatility %</label><input type="number" id="pIv" min="0" max="100" step="1"></div>
-        <div class="field wide checks">
-          <div class="field-label">Selection criteria checkboxes (toggle any gate on or off)</div>
-          <label><input type="checkbox" id="pEarn"> No earnings before expiry</label>
-          <label><input type="checkbox" id="pLiq"> Option liquidity (min OI &amp; max spread)</label>
-          <label><input type="checkbox" id="pIvVix"> Option volatility above VIX</label>
-          <label><input type="checkbox" id="pVolChk"> Max 20-day stock volatility (&lt; 45%)</label>
-          <label><input type="checkbox" id="pQualChk"> Fundamental quality score (min of 6)</label>
-          <label><input type="checkbox" id="pPegChk"> PEG cap (Tech &amp; Growth only)</label>
-          <label><input type="checkbox" id="pLeadSec"> Leading sectors only (top 4 3M RS vs SPY)</label>
-          <label><input type="checkbox" id="pNoLoneWolf"> Skip lone-wolf dips (sector not &gt; EMA50 &amp; EMA200)</label>
-          <label><input type="checkbox" id="pGreenOnly"> Green days only (up today)</label>
-          <label><input type="checkbox" id="pHideWide"> Hide stocks with wide option spreads</label>
-          <label><input type="checkbox" id="pHideMonthly"> Hide stocks with monthly options only</label>
-        </div>
-        <div class="field"><button type="button" id="pReset" class="btn">Reset to the default rules</button></div>
+    <div class="card filter-bar" aria-label="Screener filters">
+      <label class="f-chk"><input type="checkbox" id="pGreenVol"> Green days with higher vol <span class="muted small">(up today &amp; vol &gt; 3d avg)</span></label>
+      <div class="f-topsec">
+        <label class="f-chk"><input type="checkbox" id="pTopSec"> Top</label>
+        <select id="pTopSecN" aria-label="Number of top sectors">
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4" selected>4</option>
+          <option value="5">5</option>
+          <option value="6">6</option>
+        </select>
+        <span class="f-lbl">sectors only</span>
       </div>
-    </details>
-    <div class="result-head"><h2 id="resultTitle">Candidates</h2><div class="muted" id="resultNote"></div></div>
+    </div>
+
+    <div class="result-head">
+      <h2 id="resultTitle">Today's Recommendations</h2>
+      <div class="muted small" id="resultNote"></div>
+    </div>
     <div class="tablewrap card"><table id="picks" class="data"></table></div>
-    <p class="muted small"># = rank in the whole list, set by the ranking rule below. The line under each sector is the stock's rank within that
-      sector. Click a row for the checks behind it. Premium is the midpoint of the closing bid and ask.</p>
-    <section class="card rules" aria-labelledby="rulesTitle">
-      <h2 id="rulesTitle">Rules behind this list</h2>
-      <p class="muted small" id="rulesNote"></p>
-      <dl class="rules-list" id="liveRules"></dl>
-    </section>
+    <p class="muted small">Click a <strong>ticker</strong> to view its chart with strike &amp; moving averages. Click any <strong>row</strong> to inspect all gates passed/failed. Premium is the closing bid/ask midpoint.</p>
   </section>
 
   <section id="tab-open" class="tabpanel" role="tabpanel" hidden>
@@ -143,20 +98,18 @@
   <section id="tab-about" class="tabpanel prose" role="tabpanel" hidden>
     <h2>What this page is</h2>
     <p>Every trading day after the close, a scheduled job scans 200 large, liquid U.S. stocks and applies a fixed set of
-      covered-call rules. The page shows the market regime, the stocks that pass, and a paper-trade record that follows the
-      default rules. You can change the strike style, sectors and thresholds; the page re-applies the rules in your browser.</p>
+      covered-call rules. The page shows the market regime, sector rankings, the stocks that pass today's optimal rules, and a paper-trade record.</p>
     <h2>The default rules</h2>
     <ul id="rulesList"></ul>
-    <h2>Market regime and strike style</h2>
+    <h2>Market regime and target delta</h2>
     <p>The regime comes from a simple gauge scored 0 to 6: whether SPY and QQQ are above their 100- and 200-day averages
-      (up to 3 points) plus the level of the VIX (up to 3 points). The gauge tells you the regime. You choose how the strike
-      responds to it:</p>
+      (up to 3 points) plus the level of the VIX (up to 3 points). The gauge sets today's target delta automatically:</p>
     <div class="tablewrap card"><table class="data" id="styleTable"></table></div>
     <h2>Paper trades</h2>
     <ul>
       <li>Two model portfolios of $1,000,000 in paper money, each holding up to 10 positions of equal size.</li>
       <li>"Top ranked" takes the best-ranked passing picks. "One per sector" holds at most one stock per S&amp;P sector.</li>
-      <li>Both always follow the default rules. Changing the settings on the Screener tab does not change them.</li>
+      <li>Both always follow the default rules.</li>
       <li>Idle cash earns the 13-week T-bill rate. Dividends are credited on the ex-dividend date.</li>
       <li>The comparison is the S&amp;P 500 with dividends (SPY), from the same start date.</li>
     </ul>
@@ -164,16 +117,6 @@
     <p>Each trading day after the close, in this order:</p>
     <ol id="entrySteps"></ol>
     <p class="muted" id="entryExample"></p>
-    <h2>What testing showed</h2>
-    <p>An earlier version of these rules, on a shorter list of stocks, was tested on real option bid/ask prices from February
-      2019 to December 2026. As a portfolio it returned about 6% a year, against 15.4% a year for the S&amp;P 500. Its largest
-      fall was smaller (about 21% against 34%) because it holds less stock. A mix of the S&amp;P 500 and T-bills with the same
-      market exposure returned about 6.5% a year, so the rules showed no measurable edge. Those figures are for the strict
-      pullback rule. Run on its own, the broad pullback rule did about the same: 6.4% a year, against 7.1% for its own
-      same-exposure mix. The 100-stock list and the quality
-      score were not part of that test; the list was chosen with today's market values and is for use from now on. The code
-      for this page and the backtest reports for the related blog-style strategy are in the
-      <a href="https://github.com/amitra123456/cc-scanner">project repository</a>.</p>
     <h2>Limits</h2>
     <ul>
       <li>Prices, fundamentals, earnings dates and option quotes come from Yahoo Finance and are not verified. Quotes are
@@ -190,6 +133,20 @@
       Calls Advisor blog and is not affiliated with it.</p>
   </section>
 </main>
+
+<div id="chartModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="chartModalTitle">
+  <div class="modal-backdrop" id="chartBackdrop"></div>
+  <div class="modal-box card">
+    <div class="modal-head">
+      <div>
+        <h3 id="chartModalTitle"></h3>
+        <div class="muted small" id="chartModalSub"></div>
+      </div>
+      <button type="button" class="modal-close" id="chartClose" aria-label="Close chart">&times;</button>
+    </div>
+    <div id="stockChart" class="chart"></div>
+  </div>
+</div>
 
 <footer class="wrap foot">
   <span id="footNote"></span> · <a href="https://github.com/amitra123456/cc-scanner">Source and reports</a>

@@ -13,7 +13,7 @@
   const pct = (n, d = 1) => (ok(n) ? (n < 0 && sgn(n, d) ? "−" : "") + fmt(n, d) + "%" : "–");
   const pctS = (n, d = 1) => (ok(n) ? sgn(n, d) + fmt(n, d) + "%" : "–");
   const cls = (n) => (!ok(n) || n === 0 ? "" : n > 0 ? "pos" : "neg");
-  const r2 = (x) => Number(x.toFixed(2)); // rounds on the exact value, like Python's round()
+  const r2 = (x) => Number(x.toFixed(2));
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const fmtDate = (iso, year = false) => {
     if (!iso) return "–";
@@ -22,41 +22,33 @@
   };
   const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
-  let DATA = null, PF = null, P = null, pfId = null, openRow = null, check = null;
-  const LS_KEY = "ccscanner.params.v4";
-  const STATUS = {
-    PASS_STRICT: ["Pass · strict", "b-good", "Passes every rule, with a strict pullback"], PASS_BROAD: ["Pass · broad", "b-good", "Passes every rule, with a broad pullback"],
-    PASS: ["Pass", "b-good", "Passes every rule"],
-    NEAR_MISS: ["Near miss", "b-warn", "Has a pullback but fails another rule"], SKIP: ["Does not pass", "b-plain", ""], NO_QUOTE: ["No option quotes", "b-plain", ""],
+  const SECTOR_ETF_FALLBACK = {
+    "Information Technology": "XLK", Financials: "XLF", Energy: "XLE", "Health Care": "XLV",
+    Industrials: "XLI", "Consumer Discretionary": "XLY", "Communication Services": "XLC",
+    "Consumer Staples": "XLP", Materials: "XLB", Utilities: "XLU", "Real Estate": "XLRE",
   };
+  const sectorTicker = (sec) => {
+    const sm = (DATA && DATA.sector_sentiment || {})[sec];
+    return (sm && sm.etf) || SECTOR_ETF_FALLBACK[sec] || sec;
+  };
+
+  let DATA = null, PF = null, P = null, pfId = null, openRow = null, check = null, lastRows = [];
+  const LS_KEY = "ccscanner.params.v5";
   const ORDER = { PASS_STRICT: 0, PASS_BROAD: 1, PASS: 2, NEAR_MISS: 3, SKIP: 4, NO_QUOTE: 5 };
   const isPass = (st) => ORDER[st] <= 2;
   const QUALITY = ["profitability", "cash flow", "debt", "growth", "analyst price target", "analyst rating"];
 
-  function defaults() {
-    const r = DATA.rules;
-    return {
-      style: DATA.default_strike_style, customDelta: 0.55, off: [], show: "pass", view: "all", pullback: "either",
-      strict_rsi: r.strict_rsi, max_hv20: r.max_hv20, min_quality: r.min_quality, max_peg: r.max_peg, max_spread_pct: r.max_spread_pct,
-      min_open_interest: r.min_open_interest, min_iv_pct: r.min_iv_pct, iv_above_vix: true, earnings: true,
-      check_liq: true, check_vol: true, check_qual: true, check_peg: true,
-      lead_sectors: !!r.lead_sectors_only, no_lone_wolf: !!r.skip_lone_wolf_dips,
-      green_only: false, hide_wide: false, hide_monthly: false,
-    };
+  function defaultFilters() {
+    return { green_high_vol: false, top_sectors_only: false, top_sectors_n: 4 };
   }
-  const RULE_KEYS = [
-    "pullback", "strict_rsi", "max_hv20", "min_quality", "max_peg", "max_spread_pct", "min_open_interest", "min_iv_pct",
-    "iv_above_vix", "earnings", "check_liq", "check_vol", "check_qual", "check_peg", "lead_sectors", "no_lone_wolf", "green_only",
-  ];
 
-  function targetDelta(p) {
-    if (p.style === "custom") return p.customDelta;
-    const o = DATA.strike_styles.find((x) => x.style === p.style) || DATA.strike_styles[0];
+  function defaultTargetDelta() {
+    const o = DATA.strike_styles.find((x) => x.style === DATA.default_strike_style) || DATA.strike_styles[0];
     return o.delta;
   }
 
-  /* ---------- the rules (mirror of daily_scan.evaluate) ---------- */
-  function evaluate(s, target, p) {
+  /* ---------- optimal rules (exact mirror of daily_scan.evaluate) ---------- */
+  function evaluate(s, target, filters) {
     if (!s.chain || !s.chain.length || !s.expiry) return null;
     const rules = DATA.rules, vix = DATA.vix, spot = s.spot, hv20 = s.hv20, dte = s.dte;
     let b = null;
@@ -81,38 +73,40 @@
     const aroi = (ret * 365) / dte;
     const ev = delta * aroi;
     const yldVol = hv20 > 0 ? ev / hv20 : 0;
+
     const earnKnown = !!s.next_earnings;
     const pegApplies = (rules.peg_sectors || []).includes(s.sector);
-    const pegOk = !p.check_peg ? true : (pegApplies ? (ok(s.peg) && s.peg > 0 && s.peg <= p.max_peg) : true);
+    const pegOk = pegApplies ? (ok(s.peg) && s.peg > 0 && s.peg <= rules.max_peg) : true;
     const ss = DATA.sector_sentiment || {};
     const hasSecData = Object.keys(ss).length > 0;
     const sm = ss[s.sector];
-    const leadOk = (p.lead_sectors && hasSecData) ? (!!sm && sm.rs_rank <= (rules.max_sector_rs_rank || 4)) : true;
-    const noLwOk = (p.no_lone_wolf && hasSecData) ? (!sm || sm.trend !== "Bullish") : true;
+    const topOn = filters ? !!filters.top_sectors_only : !!rules.lead_sectors_only;
+    const topN = filters ? (Number(filters.top_sectors_n) || 4) : (rules.max_sector_rs_rank || 4);
+    const leadOk = (topOn && hasSecData) ? (!!sm && sm.rs_rank <= topN) : true;
+    const noLwOk = (rules.skip_lone_wolf_dips && hasSecData) ? (!sm || sm.trend !== "Bullish") : true;
     const g = {
-      earnings: p.earnings ? earnKnown && s.next_earnings > s.expiry : true,
-      liquidity: p.check_liq ? (oi >= p.min_open_interest && spread <= p.max_spread_pct) : true,
-      iv: ivPct >= p.min_iv_pct && (!p.iv_above_vix || ivPct > vix),
-      quality: p.check_qual ? (s.fund6 >= p.min_quality) : true,
+      earnings: earnKnown && s.next_earnings > s.expiry,
+      liquidity: oi >= rules.min_open_interest && spread <= rules.max_spread_pct,
+      iv: ivPct >= rules.min_iv_pct && ivPct > vix,
+      quality: s.fund6 >= rules.min_quality,
       peg: pegOk,
-      vol: p.check_vol ? (ok(hv20) && hv20 < p.max_hv20) : true,
+      vol: ok(hv20) && hv20 < rules.max_hv20,
       sector: leadOk && noLwOk,
     };
-    const strict = ok(s.rsi14) && s.rsi14 < p.strict_rsi;
+    const strict = ok(s.rsi14) && s.rsi14 < rules.strict_rsi;
     const broad = !!s.below_ema50 && ok(s.rsi14) && s.rsi14 < rules.broad_rsi;
     const base = g.earnings && g.liquidity && g.iv && g.vol && g.quality && g.peg && g.sector;
     const failed = Object.keys(g).filter((x) => !g[x]);
     let status;
-    if (p.pullback === "none") status = base ? (strict ? "PASS_STRICT" : broad ? "PASS_BROAD" : "PASS") : failed.length === 1 ? "NEAR_MISS" : "SKIP";
-    else if (base && strict) status = "PASS_STRICT";
-    else if (base && broad && p.pullback === "either") status = "PASS_BROAD";
+    if (base && strict) status = "PASS_STRICT";
+    else if (base && broad) status = "PASS_BROAD";
     else if (g.vol && (strict || broad)) status = "NEAR_MISS";
     else status = "SKIP";
-    if (p.pullback !== "none" && !(strict || (broad && p.pullback === "either"))) failed.push("pullback");
+    if (!(strict || broad)) failed.push("pullback");
     return {
       s, t: s.t, sector: s.sector, status, strike: k, bid, ask, mid: r2(mid), iv: ivPct, oi, delta, spread, ret, aroi, ev,
       yld_vol: r2(yldVol), cushion: (mid / spot) * 100, mny: (k / spot - 1) * 100, hasDiv, div, netInv, profit,
-      breakeven: spot - mid - div, gates: g, strict, broad, failed,
+      breakeven: spot - mid - div, gates: g, strict, broad, failed, leadOk, noLwOk,
     };
   }
 
@@ -124,8 +118,8 @@
   }
 
   function selfCheck() {
-    const d = defaults(), tgt = targetDelta(d);
-    const mine = rankRows(DATA.stocks.map((s) => evaluate(s, tgt, d)).filter(Boolean)).filter((r) => isPass(r.status));
+    const tgt = defaultTargetDelta();
+    const mine = rankRows(DATA.stocks.map((s) => evaluate(s, tgt, null)).filter(Boolean)).filter((r) => isPass(r.status));
     const ref = DATA.default_picks || [];
     const diffs = [];
     if (mine.length !== ref.length) diffs.push(`count ${mine.length} vs ${ref.length}`);
@@ -133,20 +127,22 @@
       const m = mine[i];
       if (!m) return;
       if (m.t !== x.t || m.status !== x.status || m.rank !== x.rank || m.sec_rank !== x.sec_rank || m.strike !== x.strike ||
-          Math.abs(m.mid - x.mid) > 0.011 || Math.abs(m.yld_vol - x.yld_vol) > 0.011) diffs.push(`${x.t}: page ${m.t} ${m.status} ${m.strike} ${m.mid} ${m.yld_vol}`);
+          Math.abs(m.mid - x.mid) > 0.011 || Math.abs(m.yld_vol - x.yld_vol) > 0.011) {
+        diffs.push(`${x.t}: page ${m.t} ${m.status} ${m.strike} ${m.mid} ${m.yld_vol}`);
+      }
     });
     if (diffs.length) console.warn("CC Scanner self-check: page and scan disagree", diffs);
     return { ok: diffs.length === 0, n: ref.length, diffs };
   }
 
-  /* ---------- header, regime, strike style ---------- */
+  /* ---------- compact regime card + ranked sector boxes ---------- */
   function renderHeader() {
     const stale = daysBetween(DATA.as_of, new Date().toISOString().slice(0, 10)) > 4;
     $("asof").innerHTML = `Prices as of the close on <strong>${esc(fmtDate(DATA.as_of, true))}</strong><br>` +
       `updated ${esc(DATA.generated_utc)} UTC${stale ? ' · <span class="neg">this data is more than 4 days old</span>' : ""}`;
-    const g = DATA.gauge, t = g.telemetry || {};
+    const g = DATA.gauge, t = g.telemetry || {}, tgt = defaultTargetDelta();
     $("regimeName").textContent = g.regime;
-    $("gaugeScore").textContent = `${fmt(g.score, 2)} of 6`;
+    $("gaugeScore").textContent = `${fmt(g.score, 2)} / 6`;
     let lo = 0;
     $("gaugeTrack").innerHTML = DATA.regime_bands.map((b) => {
       const hi = Math.min(b.below, 6), on = b.name === g.regime;
@@ -157,224 +153,307 @@
     $("gaugeMarker").style.left = Math.max(0, Math.min(100, (g.score / 6) * 100)) + "%";
     const vs = (px, avg) => (ok(px) && ok(avg) ? pctS((px / avg - 1) * 100, 1) : "–");
     const facts = [
+      ["Target Δ", fmt(tgt, 2)],
       ["VIX", num(DATA.vix, 2)],
-      ["3-month T-bill rate", pct(DATA.tbill_rate_pct, 2)],
-      ["SPY vs 100 / 200-day average", `${vs(t.SPY, t.SPY_EMA100)} / ${vs(t.SPY, t.SPY_EMA200)}`],
-      ["QQQ vs 100 / 200-day average", `${vs(t.QQQ, t.QQQ_EMA100)} / ${vs(t.QQQ, t.QQQ_EMA200)}`],
+      ["3M T-bill", pct(DATA.tbill_rate_pct, 2)],
+      ["SPY vs 100/200d", `${vs(t.SPY, t.SPY_EMA100)} / ${vs(t.SPY, t.SPY_EMA200)}`],
+      ["QQQ vs 100/200d", `${vs(t.QQQ, t.QQQ_EMA100)} / ${vs(t.QQQ, t.QQQ_EMA200)}`],
     ];
     $("regimeFacts").innerHTML = facts.map(([k, v]) => `<div class="fact"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join("");
+    renderSectorStrip();
   }
 
-  function renderStyles() {
-    const DESC = { steady: "One strike for neutral and bullish markets, deeper in the money when bearish", regime: "A different strike for each of the seven regimes" };
-    const opts = DATA.strike_styles.map((o) => ({ id: o.style, nm: o.name.split(":")[0], ds: DESC[o.style] || o.guidance, dl: fmt(o.delta, 2) }));
-    opts.push({ id: "custom", nm: "Custom", ds: "Set your own target delta", dl: P.style === "custom" ? fmt(P.customDelta, 2) : "" });
-    $("styleOptions").innerHTML = opts.map((o) =>
-      `<label class="style-opt"><input type="radio" name="style" value="${esc(o.id)}"${P.style === o.id ? " checked" : ""}>` +
-      `<span><span class="nm">${esc(o.nm)}</span><br><span class="ds">${esc(o.ds)}</span></span>` +
-      `<span class="dl">${esc(o.dl)}${o.dl ? `<small>${o.id === "custom" ? "your target" : "delta today"}</small>` : ""}</span></label>`).join("");
-    $("customDeltaRow").hidden = P.style !== "custom";
-    $("customDelta").value = P.customDelta;
-    $("customDeltaOut").textContent = fmt(P.customDelta, 2);
+  function renderSectorStrip() {
+    const ss = DATA.sector_sentiment || {};
+    const list = Object.entries(ss)
+      .map(([sec, m]) => Object.assign({ sec }, m))
+      .sort((a, b) => (a.rs_rank || 99) - (b.rs_rank || 99));
+    if (!list.length) {
+      $("sectorStrip").innerHTML = '<div class="muted small">Sector rankings unavailable.</div>';
+      return;
+    }
+    const topOn = P && P.top_sectors_only;
+    const topN = P ? Number(P.top_sectors_n) || 4 : 4;
+    $("sectorStrip").innerHTML = list.map((m) => {
+      const trCls = m.trend === "Bullish" ? "t-bull" : m.trend === "Pullback" ? "t-pull" : "t-neut";
+      const boxCls = topOn ? (m.rs_rank <= topN ? " hl" : " dim") : "";
+      const tip = `${m.sec} (${m.etf}): #${m.rs_rank} of 11 · 3M RS ${pctS(m.rs_3m, 1)} vs SPY · Trend: ${m.trend}`;
+      return `<div class="sec-box${boxCls}" title="${esc(tip)}">` +
+        `<div class="sec-box-top"><span class="sec-rank">#${m.rs_rank}</span><span class="sec-etf">${esc(m.etf)}</span></div>` +
+        `<div class="sec-rs ${cls(m.rs_3m)}">${esc(pctS(m.rs_3m, 1))}</div>` +
+        `<span class="sec-tr ${trCls}">${esc(m.trend)}</span>` +
+      `</div>`;
+    }).join("");
   }
 
   /* ---------- screener ---------- */
   function renderControls() {
-    const counts = {};
-    DATA.stocks.forEach((s) => { counts[s.sector] = (counts[s.sector] || 0) + 1; });
-    const ss = DATA.sector_sentiment || {};
-    $("sectorChips").innerHTML = DATA.sectors.map((sec) => {
-      const m = ss[sec];
-      const tag = m ? ` · #${m.rs_rank} ${m.trend}` : "";
-      const tip = m ? `${m.etf}: 3M RS ${pctS(m.rs_3m, 1)} vs SPY (#${m.rs_rank} of 11, ${m.tier}) · Trend: ${m.trend}` : "";
-      return `<button type="button" class="chip" data-sec="${esc(sec)}" title="${esc(tip)}" aria-pressed="${P.off.includes(sec) ? "false" : "true"}">${esc(sec)}<span class="n">${counts[sec] || 0}${esc(tag)}</span></button>`;
-    }).join("");
-    for (const [id, key] of Object.entries(NUM)) $(id).value = P[key];
-    for (const [id, key] of Object.entries(SEL)) $(id).value = P[key];
-    for (const [id, key] of Object.entries(CHK)) $(id).checked = !!P[key];
-    $("pShow").options[2].textContent = `All ${DATA.stocks.length} stocks`;
-    const d = defaults();
-    const changed = RULE_KEYS.some((k) => P[k] !== d[k]) || P.style !== d.style;
-    $("paramsNote").textContent = changed ? "· changed from the default rules" : "";
+    $("pGreenVol").checked = !!P.green_high_vol;
+    $("pTopSec").checked = !!P.top_sectors_only;
+    $("pTopSecN").value = String(P.top_sectors_n || 4);
+    renderSectorStrip();
   }
-  const NUM = { pRsi: "strict_rsi", pHv: "max_hv20", pQual: "min_quality", pPeg: "max_peg", pSpread: "max_spread_pct", pOi: "min_open_interest", pIv: "min_iv_pct" };
-  const SEL = { pShow: "show", pView: "view", pPullback: "pullback" };
-  const CHK = {
-    pIvVix: "iv_above_vix", pEarn: "earnings", pLiq: "check_liq", pVolChk: "check_vol", pQualChk: "check_qual", pPegChk: "check_peg",
-    pLeadSec: "lead_sectors", pNoLoneWolf: "no_lone_wolf", pGreenOnly: "green_only", pHideWide: "hide_wide", pHideMonthly: "hide_monthly",
-  };
 
   function compute() {
-    const tgt = targetDelta(P);
+    const tgt = defaultTargetDelta();
     const pool = DATA.stocks.filter((s) => {
-      if (P.off.includes(s.sector)) return false;
-      if (P.green_only && !(ok(s.chg_1d) && s.chg_1d > 0)) return false;
-      if (P.hide_wide && (s.note || []).includes("wide spread")) return false;
-      if (P.hide_monthly && (s.note || []).includes("monthly options only")) return false;
+      if (P.green_high_vol) {
+        const ghv = typeof s.green_high_vol === "boolean"
+          ? s.green_high_vol
+          : (ok(s.chg_1d) && s.chg_1d > 0 && ok(s.vol_ratio_3d) && s.vol_ratio_3d > 1.0);
+        if (!ghv) return false;
+      }
       return true;
     });
-    const rows = [], none = [];
-    pool.forEach((s) => { const r = evaluate(s, tgt, P); if (r) rows.push(r); else none.push({ s, t: s.t, sector: s.sector, status: "NO_QUOTE", failed: [] }); });
-    return { tgt, pool, ranked: rankRows(rows), none };
+    const rows = [];
+    pool.forEach((s) => {
+      const r = evaluate(s, tgt, P);
+      if (r && isPass(r.status)) rows.push(r);
+    });
+    return { tgt, pool, ranked: rankRows(rows) };
   }
 
-  const FAIL_WORD = { earnings: "earnings", liquidity: "liquidity", iv: "option volatility", quality: "quality", peg: "PEG", vol: "stock volatility", sector: "sector sentiment", pullback: "no pullback" };
   const COLS = [
-    ["#", "Rank in the whole list"], ["Stock", "", "l"], ["Sector", "With the stock's rank inside its sector", "l"], ["Status", "", "l"],
-    ["Price", "Last close"], ["RSI", "14-day RSI"], ["Vol 20d", "20-day realised volatility, annualised"],
-    ["Strike", "The call's strike, and how far it is from the stock price"], ["Expiry", "", "l"],
-    ["Premium", "Midpoint of the closing bid and ask, per share"], ["Delta", "Rough chance the call ends in the money"],
-    ["If called", "Return for the period if the shares are called away, and the same return as a yearly rate"],
-    ["Cushion", "How far the stock can fall before the trade loses money"],
-    ["At risk\nper contract", "Cost of 100 shares less the premium: the most one contract can lose"],
+    ["#", "Overall rank"],
+    ["Stock", "Click ticker for chart; click row for gates", "l"],
+    ["Sector", "Sector ETF ticker and rank", "l"],
+    ["Price", "Last close and 1-day change"],
+    ["RSI / Vol", "14-day RSI and 20-day realised volatility"],
+    ["Strike", "Call strike and distance from spot"],
+    ["Expiry", "Expiration date and days to expiry", "l"],
+    ["Premium", "Midpoint of bid/ask and option delta"],
+    ["If called", "Stock closes above strike: assigned at strike (% return & annualised)"],
+    ["If closes\nat strike", "Stock closes at strike: option expires worthless, keep shares + full premium"],
+    ["Worst case", "Max loss per contract (100 shares less premium), downside cushion & breakeven"],
   ];
   const sub = (t) => `<span class="sub2">${esc(t)}</span>`;
-  const vsPrice = (m) => (Math.abs(m) < 0.05 ? "at the price" : `${fmt(m, 1)}% ${m < 0 ? "below" : "above"}`);
+  const vsPrice = (m) => (Math.abs(m) < 0.05 ? "at price" : `${fmt(m, 1)}% ${m < 0 ? "below" : "above"}`);
 
   function rowHtml(r) {
-    const s = r.s, [label, badge, tip] = STATUS[r.status];
-    const fails = !isPass(r.status) && r.failed.length ? `<span class="sub2 wrap">${esc(r.failed.map((f) => FAIL_WORD[f]).join(", "))}</span>` : "";
-    const head = `<tr class="row" tabindex="0" data-t="${esc(s.t)}"><td>${r.rank || "–"}</td>` +
-      `<td class="l"><span class="tk">${esc(s.t)}</span><span class="nm2" title="${esc(s.name)}">${esc(s.name)}</span></td>` +
-      `<td class="l">${esc(s.sector)}${r.sec_rank ? sub("#" + r.sec_rank + " in sector") : ""}</td>` +
-      `<td class="l"><span class="badge ${badge}"${tip ? ` title="${esc(tip)}"` : ""}>${label}</span>${fails}</td>` +
-      `<td>${money(s.spot, 2)}${ok(s.chg_1d) ? `<span class="sub2 ${cls(s.chg_1d)}">${esc(pctS(s.chg_1d, 2))}</span>` : ""}</td><td>${num(s.rsi14, 0)}</td><td>${pct(s.hv20, 0)}</td>`;
-    if (r.status === "NO_QUOTE") {
-      return head + `<td colspan="${COLS.length - 7}" class="l muted">No usable call quotes ${DATA.rules.min_dte} to ${DATA.rules.max_dte} days out</td></tr>`;
-    }
-    return head + `<td>${money(r.strike, 2)}${sub(vsPrice(r.mny))}</td><td class="l">${esc(fmtDate(s.expiry))}${sub(s.dte + " days")}</td>` +
-      `<td>${money(r.mid, 2)}</td><td>${fmt(r.delta, 2)}</td><td>${pct(r.ret, 2)}${sub(pct(r.aroi, 0) + " a year")}</td><td>${pct(r.cushion, 1)}</td>` +
-      `<td>${money(r.netInv, 0)}</td></tr>`;
+    const s = r.s;
+    const etf = sectorTicker(s.sector);
+    const sm = (DATA.sector_sentiment || {})[s.sector];
+    const secTip = sm ? `${s.sector} (${etf}) · #${sm.rs_rank}/11 · ${sm.trend}` : s.sector;
+    return `<tr class="row" tabindex="0" data-t="${esc(s.t)}">` +
+      `<td>${r.rank || "–"}</td>` +
+      `<td class="l"><button type="button" class="tk-btn" data-chart="${esc(s.t)}" title="Open price & MA chart for ${esc(s.t)}">${esc(s.t)}</button>` +
+        `<span class="nm2" title="${esc(s.name)}">${esc(s.name)}</span></td>` +
+      `<td class="l" title="${esc(secTip)}"><strong>${esc(etf)}</strong>${sm ? sub("#" + sm.rs_rank + " · " + sm.trend) : ""}</td>` +
+      `<td>${money(s.spot, 2)}${ok(s.chg_1d) ? `<span class="sub2 ${cls(s.chg_1d)}">${esc(pctS(s.chg_1d, 2))}</span>` : ""}</td>` +
+      `<td>RSI ${num(s.rsi14, 0)}${sub("HV " + pct(s.hv20, 0))}</td>` +
+      `<td>${money(r.strike, 2)}${sub(vsPrice(r.mny))}</td>` +
+      `<td class="l">${esc(fmtDate(s.expiry))}${sub(s.dte + "d")}</td>` +
+      `<td>${money(r.mid, 2)}${sub("Δ " + fmt(r.delta, 2))}</td>` +
+      `<td class="pos"><strong>${pctS(r.ret, 2)}</strong>${sub(pct(r.aroi, 0) + " ann")}</td>` +
+      `<td class="pos"><strong>${moneyS(r.profit, 0)}</strong>${sub("keep shares · " + pctS(r.ret, 2))}</td>` +
+      `<td class="neg"><strong>${money(-r.netInv, 0)}</strong>${sub(pct(r.cushion, 1) + " cushion · BE " + money(r.breakeven, 2))}</td>` +
+    `</tr>`;
   }
 
   function detailHtml(r) {
-    const s = r.s, R = DATA.rules;
-    const chk = (pass, text, na) => `<div class="chk"><span class="mk ${na ? "" : pass ? "pos" : "neg"}">${na ? "n/a" : pass ? "Pass" : "Fail"}</span><span>${text}</span></div>`;
+    const s = r.s, R = DATA.rules, g = r.gates;
     const missing = (s.fund_flags || "").split("").map((c, i) => (c === "-" ? QUALITY[i] : null)).filter(Boolean);
-    const earnTxt = !s.next_earnings ? "Next earnings date unknown" : `Next earnings ${esc(fmtDate(s.next_earnings, true))}` +
-      (s.expiry ? (s.next_earnings > s.expiry ? ", after expiry" : ", on or before expiry") : "");
-    const pullTxt = `RSI ${num(s.rsi14, 1)}; price ${s.below_ema50 ? "below" : "above"} its 50-day average (${money(s.ema50, 2)})`;
     const sm = (DATA.sector_sentiment || {})[s.sector];
-    const secTxt = sm ? `${sm.etf} #${sm.rs_rank}/11 (${pctS(sm.rs_3m, 1)} vs SPY, ${sm.trend})` : "–";
-    const facts = [
-      ["1 day", pctS(s.chg_1d, 2)], ["1 month", pctS(s.chg_1m, 1)],
-      ["Sector sentiment", secTxt],
-      ["Analyst target vs price", pctS(s.upside, 1)], ["Forward P/E", num(s.fwd_pe, 1)], ["PEG", num(s.peg, 2)],
-    ];
+    const etf = sectorTicker(s.sector);
     const pegApplies = (R.peg_sectors || []).includes(s.sector);
-    const pegTxt = pegApplies ? `PEG ${num(s.peg, 2)} (must be > 0 and <= ${num(P.max_peg, 1)} for ${esc(s.sector)})` : `PEG not used for ${esc(s.sector)}`;
-    const secGateOn = P.lead_sectors || P.no_lone_wolf;
-    const secReq = [P.lead_sectors ? `top ${R.max_sector_rs_rank || 4} 3M RS` : null, P.no_lone_wolf ? "not Bullish/extended" : null].filter(Boolean).join(" & ");
-    const secChkTxt = `Sector sentiment: ${secTxt}` + (secGateOn ? ` (requires ${secReq})` : "");
-    let checks;
-    if (r.status === "NO_QUOTE") {
-      checks = chk(s.fund6 >= P.min_quality, `Quality ${s.fund6} of 6 (minimum ${P.min_quality})${missing.length ? "; misses " + esc(missing.join(", ")) : ""}`, !P.check_qual) +
-        chk(pegApplies ? (ok(s.peg) && s.peg > 0 && s.peg <= P.max_peg) : true, pegTxt, !pegApplies || !P.check_peg) +
-        chk(ok(s.hv20) && s.hv20 < P.max_hv20, `20-day volatility ${pct(s.hv20, 1)} (must be below ${P.max_hv20}%)`, !P.check_vol) +
-        chk((!P.lead_sectors || (!!sm && sm.rs_rank <= (R.max_sector_rs_rank || 4))) && (!P.no_lone_wolf || !sm || sm.trend !== "Bullish"), secChkTxt, !secGateOn) + chk(false, pullTxt, true);
-    } else {
-      const g = r.gates;
-      checks = chk(g.earnings, earnTxt, !P.earnings) +
-        chk(g.liquidity, `Open interest ${fmt(r.oi, 0)} (minimum ${P.min_open_interest}); bid/ask spread ${pct(r.spread, 1)} of the premium (maximum ${P.max_spread_pct}%)`, !P.check_liq) +
-        chk(g.iv, `Option volatility ${pct(r.iv, 1)} (minimum ${P.min_iv_pct}%${P.iv_above_vix ? ", and above the VIX at " + num(DATA.vix, 1) : ""})`) +
-        chk(g.quality, `Quality ${s.fund6} of 6 (minimum ${P.min_quality})${missing.length ? "; misses " + esc(missing.join(", ")) : ""}`, !P.check_qual) +
-        chk(g.peg, pegTxt, !pegApplies || !P.check_peg) +
-        chk(g.vol, `20-day volatility ${pct(s.hv20, 1)} (must be below ${P.max_hv20}%)`, !P.check_vol) +
-        chk(g.sector, secChkTxt, !secGateOn) +
-        chk(r.strict || (r.broad && P.pullback !== "strict"), `${pullTxt}. Strict: RSI below ${P.strict_rsi}. Broad: below the average and RSI below ${R.broad_rsi}`, P.pullback === "none");
-      facts.unshift(["Bid / ask", `${money(r.bid, 2)} / ${money(r.ask, 2)}`], ["Breakeven", money(r.breakeven, 2)],
-        ["Most it can make / contract", money(r.profit, 0)], ["Most it can lose / contract", money(r.netInv, 0)],
-        ["Dividend before expiry", r.hasDiv ? `${money(r.div, 2)} (ex-date ${fmtDate(s.ex_div)})` : "none"],
-        ["Ranking score (sets the order only, not a chance of profit)", fmt(r.yld_vol, 2)]);
-    }
-    if ((s.note || []).length) facts.push(["Note", s.note.join("; ")]);
-    return `<tr class="detail"><td colspan="${COLS.length}"><div class="detail-inner"><div class="checks-grid">${checks}</div>` +
-      `<div class="detail-facts">${facts.map(([k, v]) => `<span>${esc(k)}: <b>${esc(v)}</b></span>`).join("")}</div></div></td></tr>`;
+    const pullPass = r.strict || r.broad;
+    const pullKind = r.strict ? "Strict" : r.broad ? "Broad" : "None";
+    const secRule = [
+      R.skip_lone_wolf_dips ? "Sector trend != Bullish (skip lone-wolf)" : null,
+      P.top_sectors_only ? `Top ${P.top_sectors_n} of 11 by 3M RS` : null,
+    ].filter(Boolean).join(" & ") || "Any sector";
+
+    const gateRows = [
+      ["Pullback", pullPass, false,
+        `${pullKind} · RSI(14) ${num(s.rsi14, 1)}, Spot ${s.below_ema50 ? "<" : ">="} EMA50 (${money(s.ema50, 2)})`,
+        `RSI < ${R.strict_rsi} (strict) OR Spot < EMA50 & RSI < ${R.broad_rsi} (broad)`],
+      ["Stock Volatility", g.vol, false,
+        `HV20 ${pct(s.hv20, 1)}`,
+        `HV20 < ${R.max_hv20}%`],
+      ["Sector Sentiment", g.sector, false,
+        sm ? `${etf} #${sm.rs_rank}/11 (${pctS(sm.rs_3m, 1)} 3M RS vs SPY, ${sm.trend})` : "–",
+        secRule],
+      ["Earnings", g.earnings, false,
+        s.next_earnings ? `Next: ${fmtDate(s.next_earnings, true)} (Expiry: ${fmtDate(s.expiry, true)})` : "Next earnings date unknown",
+        "No earnings on or before expiry"],
+      ["Option Liquidity", g.liquidity, false,
+        `OI ${fmt(r.oi, 0)} · Spread ${pct(r.spread, 1)} (${money(r.bid, 2)} / ${money(r.ask, 2)})`,
+        `OI >= ${R.min_open_interest} & Spread <= ${R.max_spread_pct}%`],
+      ["Option IV", g.iv, false,
+        `IV ${pct(r.iv, 1)} (VIX ${num(DATA.vix, 1)})`,
+        `IV >= ${R.min_iv_pct}% & IV > VIX`],
+      ["Fundamental Quality", g.quality, false,
+        `${s.fund6} / 6${missing.length ? " (misses: " + missing.join(", ") + ")" : " (all 6 passed)"}`,
+        `>= ${R.min_quality} of 6 checks`],
+      ["PEG Ratio", g.peg, !pegApplies,
+        pegApplies ? `PEG ${num(s.peg, 2)}` : `Not applied (${s.sector})`,
+        pegApplies ? `0 < PEG <= ${num(R.max_peg, 1)} (Tech & Growth only)` : "N/A for non-growth sectors"],
+    ];
+
+    const trs = gateRows.map(([name, pass, na, val, req]) => {
+      const bCls = na ? "b-plain" : pass ? "b-good" : "b-bad";
+      const bTxt = na ? "N/A" : pass ? "PASS" : "FAIL";
+      return `<tr><td class="g-name">${esc(name)}</td><td class="g-res"><span class="badge ${bCls}">${bTxt}</span></td>` +
+        `<td class="g-val">${esc(val)}</td><td class="g-req">${esc(req)}</td></tr>`;
+    }).join("");
+
+    const facts = [
+      ["Bid / Ask", `${money(r.bid, 2)} / ${money(r.ask, 2)}`],
+      ["Breakeven", money(r.breakeven, 2)],
+      ["1d / 1m", `${pctS(s.chg_1d, 2)} / ${pctS(s.chg_1m, 1)}`],
+      ["Vol vs 3d avg", ok(s.vol_ratio_3d) ? `${fmt(s.vol_ratio_3d, 2)}x` : "–"],
+      ["Dividend", r.hasDiv ? `${money(r.div, 2)} (ex ${fmtDate(s.ex_div)})` : "none"],
+      ["Analyst upside", pctS(s.upside, 1)],
+      ["Fwd P/E", num(s.fwd_pe, 1)],
+    ];
+
+    return `<tr class="detail"><td colspan="${COLS.length}"><div class="detail-inner">` +
+      `<table class="gates-table"><thead><tr><th>Gate</th><th>Result</th><th>Current Value</th><th>Optimal Rule</th></tr></thead>` +
+      `<tbody>${trs}</tbody></table>` +
+      `<div class="detail-facts">${facts.map(([k, v]) => `<span>${esc(k)}: <b>${esc(v)}</b></span>`).join("")}</div>` +
+    `</div></td></tr>`;
   }
 
-  let lastRows = [];
   function renderScreener() {
-    const { tgt, pool, ranked, none } = compute();
-    const nPass = ranked.filter((r) => isPass(r.status)).length;
-    let rows = ranked.filter((r) => P.show === "all" || isPass(r.status) || (P.show === "near" && r.status === "NEAR_MISS"));
-    if (P.show === "all") rows = rows.concat(none);
-    if (P.view === "one") { const seen = new Set(); rows = rows.filter((r) => (seen.has(r.sector) ? false : seen.add(r.sector))); }
-    lastRows = rows;
-    $("resultTitle").textContent = nPass === 1 ? "1 stock passes today" : `${nPass} stocks pass today`;
-    $("resultNote").textContent = `Target delta ${fmt(tgt, 2)} · ${pool.length} of ${DATA.stocks.length} stocks in your sectors · showing ${rows.length}`;
+    const { tgt, ranked } = compute();
+    lastRows = ranked;
+    const nPass = ranked.length;
+    $("resultTitle").textContent = "Today's Recommendations";
+    const filterTags = [
+      P.green_high_vol ? "Green + high vol" : null,
+      P.top_sectors_only ? `Top ${P.top_sectors_n} sectors` : null,
+    ].filter(Boolean);
+    $("resultNote").textContent = `${nPass} ${nPass === 1 ? "stock passes" : "stocks pass"} · Target Δ ${fmt(tgt, 2)} · 200-stock universe` +
+      (filterTags.length ? ` · ${filterTags.join(" · ")}` : "");
     const head = `<thead><tr>${COLS.map(([h, tip, c]) => `<th${c ? ' class="' + c + '"' : ""}${tip ? ' title="' + esc(tip) + '"' : ""}>${esc(h).split("\n").join("<br>")}</th>`).join("")}</tr></thead>`;
     let body = "";
-    if (!rows.length) {
-      const why = !pool.length ? "No sectors are selected." : P.show === "pass" ? "Nothing passes these rules today. Try “Passing and near misses”, or loosen a threshold." : "Nothing to show.";
+    if (!ranked.length) {
+      const why = filterTags.length
+        ? "No stocks pass today's optimal rules with the active filters. Try unchecking a filter above."
+        : "No stocks pass all optimal rules today.";
       body = `<tr><td colspan="${COLS.length}" class="empty">${esc(why)}</td></tr>`;
-    } else if (P.view === "group") {
-      const groups = [];
-      rows.forEach((r) => { let g = groups.find((x) => x.sec === r.sector); if (!g) groups.push((g = { sec: r.sector, rows: [] })); g.rows.push(r); });
-      body = groups.map((g) => `<tr class="group"><td colspan="${COLS.length}">${esc(g.sec)} <span class="muted">· ${g.rows.length}</span></td></tr>` +
-        g.rows.map((r) => rowHtml(r) + (openRow === r.t ? detailHtml(r) : "")).join("")).join("");
-    } else body = rows.map((r) => rowHtml(r) + (openRow === r.t ? detailHtml(r) : "")).join("");
+    } else {
+      body = ranked.map((r) => rowHtml(r) + (openRow === r.t ? detailHtml(r) : "")).join("");
+    }
     $("picks").innerHTML = head + `<tbody>${body}</tbody>`;
-    renderRules();
   }
 
-  /* ---------- the rules, in words, for any set of parameters: [name, text, changed from default] ---------- */
-  function rulesFor(p) {
-    const r = DATA.rules, d = defaults(), tgt = targetDelta(p);
-    const style = p.style === "custom" ? "Custom" : ((DATA.strike_styles.find((o) => o.style === p.style) || {}).name || p.style).split(":")[0];
-    const on = DATA.sectors.length - p.off.length;
-    const sR = p.strict_rsi, bR = r.broad_rsi, mode = p.pullback;
-    const pull = {
-      either: `Required: the stock must have dipped. Strict: 14-day RSI below ${sR}. Broad: the price is below its 50-day average and RSI is below ${bR}. Either one passes.`,
-      strict: `Required, strict only: 14-day RSI below ${sR}.`,
-      none: "Not required. Stocks that have one still rank first.",
-    }[mode];
-    const pullMore = [
-      ["RSI", "A 0-to-100 gauge of recent price moves. A low reading means the stock has fallen more than it has risen over the last few weeks."],
-      ["Strict pullback", `RSI below ${sR}. ${sR < bR ? "The tighter test: a clear dip" : "A dip"}, whatever the trend.`],
-      ["Broad pullback", `The price is below its 50-day average and RSI is below ${bR}. It catches milder dips, but only in stocks already trading under their recent trend.` +
-        (mode === "strict" ? " With “Strict only” it does not count." : "")],
-      ["Neither", mode === "strict" ? "A stock without a strict pullback does not pass, even if it has a broad one."
-        : "A stock that meets neither test has no pullback" + (mode === "none" ? ". It can still pass, and ranks after the others." : " and does not pass.") +
-          (sR < bR ? ` Example: an RSI of ${Math.round((sR + bR) / 2)} with the price above its 50-day average.` : "")],
-    ];
-    if (mode !== "strict") pullMore.push(["Order", "Strict pullbacks rank ahead of broad ones. That order is a rule choice, not a tested finding: in testing the two did about the same."]);
+  /* ---------- stock price + strike + MAs chart modal ---------- */
+  function openChartModal(r) {
+    const s = r.s, ch = s.chart;
+    const etf = sectorTicker(s.sector);
+    $("chartModalTitle").textContent = `${s.t} — ${s.name} (${etf})`;
+    $("chartModalSub").textContent = `Spot ${money(s.spot, 2)} (${pctS(s.chg_1d, 2)}) · Strike ${money(r.strike, 2)} (${fmtDate(s.expiry)}, Δ ${fmt(r.delta, 2)}) · Breakeven ${money(r.breakeven, 2)}`;
+    const el = $("stockChart");
+    if (!ch || !ch.c || ch.c.length < 2) {
+      el.innerHTML = '<div class="empty">Chart history is not available for this stock yet.</div>';
+      $("chartModal").hidden = false;
+      return;
+    }
+    const dates = ch.d || [], closes = ch.c || [], e20 = ch.e20 || [], e50 = ch.e50 || [], e200 = ch.e200 || [];
+    const n = closes.length;
+    const vals = closes.concat(e20, e50, e200, [s.spot, r.strike, r.breakeven]).filter(ok);
+    let lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    const pad = Math.max((hi - lo) * 0.08, 0.5);
+    lo -= pad; hi += pad;
+    const span = hi - lo;
+    const step = [0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find((x) => span / x <= 6) || 1000;
+    lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+
+    const W = 860, H = 340, L = 58, R = 104, T = 14, B = 30;
+    const x = (i) => L + ((W - L - R) * i) / (n - 1);
+    const y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+    const path = (arr) => arr.map((v, i) => (ok(v) ? `${i && ok(arr[i - 1]) ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}` : "")).join("");
+
+    let grid = "";
+    for (let v = lo; v <= hi + 1e-9; v += step) {
+      grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/>` +
+        `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11.5" fill="var(--text-3)">$${fmt(v, step < 1 ? 1 : 0)}</text>`;
+    }
+    const xTicks = [0, Math.floor((n - 1) / 3), Math.floor((2 * (n - 1)) / 3), n - 1].filter((v, i, a) => a.indexOf(v) === i);
+    const xl = xTicks.map((i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === 0 ? "start" : i === n - 1 ? "end" : "middle"}" font-size="11.5" fill="var(--text-3)">${esc(fmtDate(dates[i]))}</text>`).join("");
+
+    // Right-axis price markers (Current, Strike, Breakeven) with simple vertical anti-overlap
+    const markers = [
+      { v: r.strike, lbl: `Strike ${money(r.strike, 2)}`, color: "var(--strike)", dash: "6,4", w: 1.8 },
+      { v: s.spot, lbl: `Now ${money(s.spot, 2)}`, color: "var(--series-1)", dash: "2,3", w: 1.5 },
+      { v: r.breakeven, lbl: `BE ${money(r.breakeven, 2)}`, color: "var(--bad)", dash: "3,4", w: 1.2 },
+    ].filter((m) => ok(m.v)).sort((a, b) => y(a.v) - y(b.v));
+    markers.forEach((m) => { m.ly = y(m.v); });
+    for (let i = 1; i < markers.length; i++) {
+      if (markers[i].ly - markers[i - 1].ly < 18) markers[i].ly = markers[i - 1].ly + 18;
+    }
+
+    const hLines = markers.map((m) =>
+      `<line x1="${L}" x2="${W - R}" y1="${y(m.v)}" y2="${y(m.v)}" stroke="${m.color}" stroke-width="${m.w}" stroke-dasharray="${m.dash}"/>` +
+      `<text x="${W - R + 7}" y="${m.ly + 4}" font-size="11.5" font-weight="650" fill="${m.color}">${esc(m.lbl)}</text>`
+    ).join("");
+
+    const lastE20 = e20[n - 1], lastE50 = e50[n - 1], lastE200 = e200[n - 1];
+    el.innerHTML =
+      `<div class="legend">` +
+        `<span><i style="background:var(--series-1)"></i>Close (${money(s.spot, 2)})</span>` +
+        `<span><i style="background:var(--ema20)"></i>EMA 20 (${money(lastE20, 2)})</span>` +
+        `<span><i style="background:var(--ema50)"></i>EMA 50 (${money(lastE50, 2)})</span>` +
+        `<span><i style="background:var(--ema200)"></i>EMA 200 (${money(lastE200, 2)})</span>` +
+        `<span><i class="dash" style="border-color:var(--strike)"></i>Strike (${money(r.strike, 2)})</span>` +
+        `<span><i class="dash" style="border-color:var(--bad)"></i>Breakeven (${money(r.breakeven, 2)})</span>` +
+      `</div>` +
+      `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(s.t)} 90-day price chart with moving averages and strike">` +
+        `${grid}${xl}${hLines}` +
+        `<path d="${path(e200)}" fill="none" stroke="var(--ema200)" stroke-width="1.5" stroke-linejoin="round"/>` +
+        `<path d="${path(e50)}" fill="none" stroke="var(--ema50)" stroke-width="1.6" stroke-linejoin="round"/>` +
+        `<path d="${path(e20)}" fill="none" stroke="var(--ema20)" stroke-width="1.5" stroke-linejoin="round"/>` +
+        `<path d="${path(closes)}" fill="none" stroke="var(--series-1)" stroke-width="2.2" stroke-linejoin="round"/>` +
+        `<circle cx="${x(n - 1)}" cy="${y(closes[n - 1])}" r="3.8" fill="var(--series-1)" stroke="var(--surface)" stroke-width="1.5"/>` +
+        `<g id="sHov" visibility="hidden"><line id="sHovL" y1="${T}" y2="${H - B}" stroke="var(--line-strong)"/>` +
+        `<circle id="sHovC" r="4" fill="var(--series-1)" stroke="var(--surface)" stroke-width="2"/></g>` +
+        `<rect id="sHit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/>` +
+      `</svg>`;
+
+    const svg = el.querySelector("svg"), hov = svg.querySelector("#sHov"), tip = $("tip");
+    const move = (ev) => {
+      const box = svg.getBoundingClientRect(), px = ((ev.clientX - box.left) / box.width) * W;
+      const i = Math.max(0, Math.min(n - 1, Math.round(((px - L) / (W - L - R)) * (n - 1))));
+      hov.setAttribute("visibility", "visible");
+      svg.querySelector("#sHovL").setAttribute("x1", x(i)); svg.querySelector("#sHovL").setAttribute("x2", x(i));
+      svg.querySelector("#sHovC").setAttribute("cx", x(i)); svg.querySelector("#sHovC").setAttribute("cy", y(closes[i]));
+      tip.innerHTML = `<div class="t">${esc(fmtDate(dates[i], true))}</div>` +
+        `<div>Close: <b>${money(closes[i], 2)}</b></div>` +
+        `<div>EMA 20: <b>${money(e20[i], 2)}</b> · EMA 50: <b>${money(e50[i], 2)}</b></div>` +
+        `<div>EMA 200: <b>${money(e200[i], 2)}</b></div>`;
+      tip.hidden = false;
+      const tw = tip.offsetWidth, left = ev.clientX + 14 + tw > window.innerWidth ? ev.clientX - tw - 14 : ev.clientX + 14;
+      tip.style.left = left + "px"; tip.style.top = ev.clientY + 14 + "px";
+    };
+    svg.querySelector("#sHit").addEventListener("mousemove", move);
+    svg.querySelector("#sHit").addEventListener("mouseleave", () => { hov.setAttribute("visibility", "hidden"); tip.hidden = true; });
+    $("chartModal").hidden = false;
+  }
+
+  function closeChartModal() {
+    $("chartModal").hidden = true;
+    $("tip").hidden = true;
+  }
+
+  /* ---------- rules text (used on About tab) ---------- */
+  function defaultRulesText() {
+    const r = DATA.rules, tgt = defaultTargetDelta();
     return [
-      ["Stocks", `${DATA.universe_size} large U.S. stocks with active options, across ${DATA.sectors.length} S&P sectors.` +
-        (p.off.length ? ` ${on} of the ${DATA.sectors.length} sectors ${on === 1 ? "is" : "are"} switched on.` : "") +
-        (p.green_only ? " Only stocks up on the day (1-day change above 0%) are shown." : "") +
-        (p.hide_wide ? " Stocks with wide option spreads are left out." : "") + (p.hide_monthly ? " Stocks with monthly options only are left out." : ""),
-        p.off.length > 0 || p.green_only || p.hide_wide || p.hide_monthly],
-      ["Expiry", `The listed expiry closest to ${r.target_dte} days away, between ${r.min_dte} and ${r.max_dte} days.`, false],
-      ["Strike", `The call whose delta is closest to ${fmt(tgt, 2)}` + (p.style === "custom" ? ", a target you set yourself." :
-        `. That is today's target for a ${DATA.gauge.regime} market under the “${style}” strike style.`), p.style !== d.style],
-      ["Earnings", p.earnings ? "No earnings report on or before expiry. A stock whose next earnings date is unknown does not pass." : "Not checked.", p.earnings !== d.earnings],
-      ["Liquidity", p.check_liq ? `At the chosen strike, open interest of at least ${p.min_open_interest} contracts and a bid/ask spread of at most ${p.max_spread_pct}% of the premium.` : "Not checked.",
-        !p.check_liq || p.min_open_interest !== d.min_open_interest || p.max_spread_pct !== d.max_spread_pct],
-      ["Option volatility", `Implied volatility of at least ${p.min_iv_pct}%` + (p.iv_above_vix ? `, and above the VIX (${num(DATA.vix, 2)} today).` : "."),
-        p.min_iv_pct !== d.min_iv_pct || p.iv_above_vix !== d.iv_above_vix],
-      ["Quality", p.check_qual ? `At least ${p.min_quality} of 6 checks: profitability, cash flow, debt, growth, an analyst price target at least 10% above the price, and an analyst rating of buy or better.` : "Not checked.",
-        !p.check_qual || p.min_quality !== d.min_quality],
-      ["PEG (Tech & Growth only)", p.check_peg ? `Positive PEG of at most ${num(p.max_peg, 1)} for ${(r.peg_sectors || []).join(", ")}. Not used for other sectors (banks, energy, healthcare, industrials, etc.).` : "Not checked.",
-        !p.check_peg || p.max_peg !== d.max_peg],
-      ["Stock volatility", p.check_vol ? `20-day volatility below ${p.max_hv20}%.` : "Not checked.", !p.check_vol || p.max_hv20 !== d.max_hv20],
-      ["Sector sentiment", (p.lead_sectors || p.no_lone_wolf) ? ([p.lead_sectors ? `Leading sectors only (top ${r.max_sector_rs_rank || 4} of 11 by 3-month RS vs SPY)` : null, p.no_lone_wolf ? "skip lone-wolf dips where the sector ETF is extended above both its 50- and 200-day EMAs" : null].filter(Boolean).join("; ") + ".") : "Not checked.",
-        p.lead_sectors !== d.lead_sectors || p.no_lone_wolf !== d.no_lone_wolf],
-      ["Pullback", pull, p.pullback !== d.pullback || (p.pullback !== "none" && p.strict_rsi !== d.strict_rsi), pullMore],
-      ["Ranking", `Strict pullbacks first, then broad${p.pullback === "none" ? ", then stocks with no pullback" : ""}. Within each group, by score: delta × annualised return if called ÷ 20-day volatility. ` +
-        "The score only puts the list in order. It is not a chance of profit. Click a row to see a stock's score.", false],
-      ["Costs", `A commission of $${r.commission_per_contract} per contract is taken off the returns shown.`, false],
+      ["Stocks", `${DATA.universe_size} large U.S. stocks with active options, across ${DATA.sectors.length} S&P sectors.`],
+      ["Expiry", `The listed expiry closest to ${r.target_dte} days away, between ${r.min_dte} and ${r.max_dte} days.`],
+      ["Strike", `The call whose delta is closest to ${fmt(tgt, 2)} (today's target for a ${DATA.gauge.regime} market).`],
+      ["Earnings", "No earnings report on or before expiry. A stock whose next earnings date is unknown does not pass."],
+      ["Liquidity", `At the chosen strike, open interest of at least ${r.min_open_interest} contracts and a bid/ask spread of at most ${r.max_spread_pct}% of the premium.`],
+      ["Option volatility", `Implied volatility of at least ${r.min_iv_pct}%, and above the VIX (${num(DATA.vix, 2)} today).`],
+      ["Quality", `At least ${r.min_quality} of 6 checks: profitability, cash flow, debt, growth, an analyst price target at least 10% above the price, and an analyst rating of buy or better.`],
+      ["PEG (Tech & Growth only)", `Positive PEG of at most ${num(r.max_peg, 1)} for ${(r.peg_sectors || []).join(", ")}. Not used for other sectors.`],
+      ["Stock volatility", `20-day volatility below ${r.max_hv20}%.`],
+      ["Sector sentiment", "Skip lone-wolf dips where the sector ETF is extended above both its 50- and 200-day EMAs. Optionally restrict to the top 1–6 sectors by 3-month RS vs SPY."],
+      ["Pullback", `Strict: 14-day RSI below ${r.strict_rsi}. Broad: price below its 50-day EMA and RSI below ${r.broad_rsi}. Either one passes.`],
+      ["Costs", `A commission of $${r.commission_per_contract} per contract is taken off the returns shown.`],
     ];
   }
-
-  function renderRules() {
-    const now = rulesFor(P), dflt = rulesFor(defaults());
-    const n = now.filter((x) => x[2]).length;
-    $("rulesNote").textContent = n === 0 ? "These are the default rules. A stock is listed as passing only if it meets every one. Change them under “Filters and parameters”; this section follows."
-      : `${n} ${n === 1 ? "rule is" : "rules are"} changed from the default and marked below. The list above uses your settings.`;
-    $("liveRules").innerHTML = now.map(([name, text, changed, more], i) =>
-      `<dt>${esc(name)}${changed ? '<span class="badge b-warn">changed</span>' : ""}</dt><dd>${esc(text)}${changed ? `<span class="was">Default: ${esc(dflt[i][1])}</span>` : ""}${moreHtml(more)}</dd>`).join("");
-  }
-  const moreHtml = (more) => (more && more.length ? `<ul class="more">${more.map(([k, x]) => `<li><strong>${esc(k)}:</strong> ${esc(x)}</li>`).join("")}</ul>` : "");
 
   /* ---------- paper portfolios ---------- */
   const curPf = () => PF.portfolios.find((p) => p.id === pfId) || PF.portfolios[0];
@@ -384,7 +463,7 @@
       (rowsHtml.length ? rowsHtml.join("") : `<tr><td colspan="${cols.length}" class="empty">${esc(emptyMsg)}</td></tr>`) + "</tbody>";
   };
   const stockCell = (p, under) => `<td class="l"><span class="tk">${esc(p.t)}</span><span class="nm2" title="${esc(p.name)}">${esc(p.name)}</span></td>` +
-    `<td class="l">${esc(p.sector)}${under ? sub(under) : ""}</td>`;
+    `<td class="l">${esc(sectorTicker(p.sector))}${under ? sub(under) : ""}</td>`;
   const pull = (p) => (p.entry_status === "PASS_STRICT" ? "strict pullback" : "broad pullback");
 
   function renderPortfolio() {
@@ -401,7 +480,7 @@
       ["Open trades", String(s.n_open), `of ${pf.config.max_positions} slots`],
       ["Open profit / loss", moneyS(s.open_pnl), "marked at the last close", cls(s.open_pnl)],
     ]);
-    table($("openTable"), [["Stock", 1], ["Sector", 1, "With the stock's rank on the day it was bought"], ["Opened", 1],
+    table($("openTable"), [["Stock", 1], ["Sector", 1, "Sector ETF and rank on entry day"], ["Opened", 1],
       ["Bought at", 0, "Share price paid, and the price now"], ["Call", 1, "The call that was sold: strike and expiry"],
       ["Call sold at", 0, "Price received per share, and what the call costs now"], ["Breakeven"], ["Value", 0, "Shares less the call, at the last close"],
       ["Profit / loss"], ["Most it can make", 0, "Profit if the shares are called away at expiry"]],
@@ -438,7 +517,7 @@
     renderChart(pf);
   }
 
-  /* ---------- equity chart: portfolio vs S&P 500, % since start ---------- */
+  /* ---------- equity chart: portfolio vs S&P 500 ---------- */
   function renderChart(pf) {
     const el = $("equityChart"), eq = pf.equity || [];
     if (eq.length < 2) { el.innerHTML = '<div class="empty">The chart appears once there are two days of history.</div>'; return; }
@@ -487,29 +566,25 @@
     svg.querySelector("#hit").addEventListener("mouseleave", () => { hov.setAttribute("visibility", "hidden"); tip.hidden = true; });
   }
 
-  /* ---------- about: how the paper portfolios enter a trade, with the numbers taken from the data ---------- */
+  /* ---------- about ---------- */
   function renderEntrySteps() {
     const pc = PF && PF.portfolios && PF.portfolios[0];
     if (!pc) { $("entrySteps").innerHTML = "<li>The paper portfolios could not be loaded.</li>"; return; }
     const r = DATA.rules, cfg = pc.config, n = cfg.max_positions;
     const styleO = DATA.strike_styles.find((o) => o.style === cfg.strike_style) || DATA.strike_styles[0];
-    const rules = rulesFor(Object.assign(defaults(), { style: styleO.style }));
-    const checks = ["Earnings", "Liquidity", "Option volatility", "Quality", "PEG (Tech & Growth only)", "Stock volatility", "Pullback"].map((k) => rules.find((x) => x[0] === k)).filter(Boolean);
+    const rules = defaultRulesText();
+    const checks = ["Earnings", "Liquidity", "Option volatility", "Quality", "PEG (Tech & Growth only)", "Stock volatility", "Sector sentiment", "Pullback"]
+      .map((k) => rules.find((x) => x[0] === k)).filter(Boolean);
     const steps = [
-      ["Read the market.", `The 0-to-6 gauge gives the regime, and the regime gives the target delta under the “${styleO.name.split(":")[0]}” strike style, as in the table above. ` +
-        `Today the regime is ${DATA.gauge.regime} and the target is ${fmt(styleO.delta, 2)}.`],
-      ["Pick the expiry for each stock.", `The listed expiry closest to ${r.target_dte} days away, between ${r.min_dte} and ${r.max_dte} days. A stock with none is skipped.`],
+      ["Read the market.", `The 0-to-6 gauge gives the regime and target delta. Today the regime is ${DATA.gauge.regime} and the target is ${fmt(styleO.delta, 2)}.`],
+      ["Pick the expiry for each stock.", `The listed expiry closest to ${r.target_dte} days away, between ${r.min_dte} and ${r.max_dte} days.`],
       ["Pick the strike.", "The call whose delta is closest to the target. Calls priced at $0.10 or less are ignored."],
       ["Run the checks.", "All of them must pass:", checks],
       ["Rank the stocks that pass.", "Strict pullbacks first, then broad, each ordered by the ranking score."],
-      ["Settle the book first.", "Cash earns interest, dividends are credited, and any trade whose call has expired is closed. That frees slots and cash before anything is bought."],
-      ["Fill empty slots from the top of the ranking.", `A stock already held is skipped. “One per sector” also skips a stock whose sector is already held. Buying stops at ${n} positions.`],
-      ["Size the position.", `Each slot is ${n === 10 ? "one tenth" : "1/" + n} of the portfolio's value that day, bought in whole lots of 100 shares. ` +
-        "If one lot does not fit, or there is not enough cash, the stock is skipped."],
-      ["Set the fill prices.", `Shares are bought at the closing price. The call is sold at the closing bid plus ${fmt(cfg.fill_fraction_of_spread * 100, 0)}% of the bid/ask spread. ` +
-        `Commission is $${r.commission_per_contract} per contract.`],
-      ["Hold to expiry.", "There is no stop, roll or early exit. At expiry the shares are called away at the strike if the stock closed above it; otherwise they are sold at that day's closing price. " +
-        "The slot can be filled again the same day."],
+      ["Settle the book first.", "Cash earns interest, dividends are credited, and expired trades are closed."],
+      ["Fill empty slots.", `Buying stops at ${n} positions. “One per sector” holds at most one stock per S&P sector.`],
+      ["Size the position.", `Each slot is ${n === 10 ? "one tenth" : "1/" + n} of the portfolio's value, bought in whole lots of 100 shares.`],
+      ["Hold to expiry.", "At expiry the shares are called away at the strike if the stock closed above it; otherwise they are sold at that day's close."],
     ];
     $("entrySteps").innerHTML = steps.map(([h, t, list]) => `<li><strong>${esc(h)}</strong> ${esc(t)}` +
       (list ? "<ul>" + list.map(([k, x]) => `<li>${esc(k)}: ${esc(x)}</li>`).join("") + "</ul>" : "") + "</li>").join("");
@@ -518,33 +593,34 @@
       `(${ex.contracts} ${ex.contracts === 1 ? "lot" : "lots"}) and sold ${ex.contracts} ${money(ex.strike, 2)} ${ex.contracts === 1 ? "call" : "calls"} expiring ${fmtDate(ex.expiry, true)} at ${money(ex.premium, 2)} a share.`;
   }
 
-  /* ---------- about ---------- */
   function renderAbout() {
-    $("rulesList").innerHTML = rulesFor(defaults()).map(([name, text, , more]) => `<li><strong>${esc(name)}:</strong> ${esc(text)}${moreHtml(more)}</li>`).join("");
+    $("rulesList").innerHTML = defaultRulesText().map(([name, text]) => `<li><strong>${esc(name)}:</strong> ${esc(text)}</li>`).join("");
     renderEntrySteps();
     const st = DATA.strike_table || [];
-    $("styleTable").innerHTML = st.length ? `<thead><tr><th class="l">Regime</th><th>Gauge score</th>${DATA.strike_styles.map((o) => `<th>${esc(o.name.split(":")[0])}: target delta</th>`).join("")}</tr></thead><tbody>` +
-      st.map((b) => `<tr${b.name === DATA.gauge.regime ? ' style="font-weight:650"' : ""}><td class="l">${esc(b.name)}${b.name === DATA.gauge.regime ? " (now)" : ""}</td><td>${fmt(b.from, 2)} to ${fmt(b.below, 2)}</td>` +
-        DATA.strike_styles.map((o) => `<td>${fmt(b[o.style], 2)}</td>`).join("") + "</tr>").join("") + "</tbody>" : "";
+    const defStyle = DATA.default_strike_style;
+    $("styleTable").innerHTML = st.length ? `<thead><tr><th class="l">Regime</th><th>Gauge score</th><th>Target delta</th></tr></thead><tbody>` +
+      st.map((b) => `<tr${b.name === DATA.gauge.regime ? ' style="font-weight:650"' : ""}><td class="l">${esc(b.name)}${b.name === DATA.gauge.regime ? " (now)" : ""}</td><td>${fmt(b.from, 2)} to ${fmt(b.below, 2)}</td><td>${fmt(b[defStyle], 2)}</td></tr>`).join("") + "</tbody>" : "";
     $("styleTable").closest(".tablewrap").hidden = !st.length;
     const fails = (DATA.failed || []).length ? ` · no data today for ${DATA.failed.join(", ")}` : "";
-    $("footNote").textContent = (check.ok ? `Page calculation matches the daily scan on all ${check.n} default picks` : "Warning: the page's calculation differs from the daily scan; treat the numbers with care") +
+    $("footNote").textContent = (check.ok ? `Page calculation matches the daily scan on all ${check.n} default picks` : "Warning: page calculation differs from daily scan") +
       ` · ${DATA.quoted} of ${DATA.stocks.length} stocks had live option quotes${fails}`;
   }
 
   /* ---------- wiring ---------- */
   function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(P)); } catch (e) { /* private mode */ } }
   function load() {
-    const d = defaults();
+    const d = defaultFilters();
     try {
       const s = JSON.parse(localStorage.getItem(LS_KEY) || "null");
-      if (s && typeof s === "object") for (const k of Object.keys(d)) if (k in s && typeof s[k] === typeof d[k]) d[k] = s[k];
+      if (s && typeof s === "object") {
+        if (typeof s.green_high_vol === "boolean") d.green_high_vol = s.green_high_vol;
+        if (typeof s.top_sectors_only === "boolean") d.top_sectors_only = s.top_sectors_only;
+        if (ok(s.top_sectors_n) && s.top_sectors_n >= 1 && s.top_sectors_n <= 6) d.top_sectors_n = Math.round(s.top_sectors_n);
+      }
     } catch (e) { /* ignore */ }
-    if (!Array.isArray(d.off)) d.off = [];
-    if (d.style !== "custom" && !DATA.strike_styles.some((o) => o.style === d.style)) d.style = DATA.default_strike_style;
     return d;
   }
-  function update() { save(); renderStyles(); renderControls(); renderScreener(); }
+  function update() { save(); renderControls(); renderScreener(); }
 
   function showTab(name, push) {
     if (!$("tab-" + name)) name = "screener";
@@ -557,29 +633,37 @@
     document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab, true)));
     document.querySelectorAll("[data-tab-link]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); showTab(a.dataset.tabLink, true); window.scrollTo(0, 0); }));
     window.addEventListener("hashchange", () => showTab(location.hash.slice(1), false));
-    $("styleOptions").addEventListener("change", (e) => { if (e.target.name === "style") { P.style = e.target.value; update(); } });
-    $("customDelta").addEventListener("input", (e) => { P.customDelta = Number(e.target.value); $("customDeltaOut").textContent = fmt(P.customDelta, 2); save(); renderScreener(); });
-    $("customDelta").addEventListener("change", update);
-    $("sectorChips").addEventListener("click", (e) => {
-      const b = e.target.closest(".chip");
-      if (!b) return;
-      const sec = b.dataset.sec;
-      P.off = P.off.includes(sec) ? P.off.filter((x) => x !== sec) : P.off.concat(sec);
-      update();
+
+    $("pGreenVol").addEventListener("change", (e) => { P.green_high_vol = e.target.checked; update(); });
+    $("pTopSec").addEventListener("change", (e) => { P.top_sectors_only = e.target.checked; update(); });
+    $("pTopSecN").addEventListener("change", (e) => { P.top_sectors_n = Number(e.target.value) || 4; P.top_sectors_only = true; update(); });
+
+    const toggle = (tr) => {
+      openRow = openRow === tr.dataset.t ? null : tr.dataset.t;
+      renderScreener();
+      const again = $("picks").querySelector(`tr.row[data-t="${CSS.escape(tr.dataset.t)}"]`);
+      if (again) again.focus({ preventScroll: true });
+    };
+    $("picks").addEventListener("click", (e) => {
+      const btn = e.target.closest(".tk-btn");
+      if (btn) {
+        e.stopPropagation();
+        const r = lastRows.find((x) => x.t === btn.dataset.chart);
+        if (r) openChartModal(r);
+        return;
+      }
+      const tr = e.target.closest("tr.row");
+      if (tr) toggle(tr);
     });
-    $("secAll").addEventListener("click", () => { P.off = []; update(); });
-    $("secNone").addEventListener("click", () => { P.off = DATA.sectors.slice(); update(); });
-    for (const [id, key] of Object.entries(NUM)) $(id).addEventListener("change", (e) => {
-      const v = Number(e.target.value);
-      P[key] = e.target.value === "" || !isFinite(v) ? defaults()[key] : Math.max(Number(e.target.min), Math.min(Number(e.target.max), v));
-      update();
+    $("picks").addEventListener("keydown", (e) => {
+      if (e.target.closest(".tk-btn")) return;
+      const tr = e.target.closest("tr.row");
+      if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(tr); }
     });
-    for (const [id, key] of Object.entries(SEL)) $(id).addEventListener("change", (e) => { P[key] = e.target.value; update(); });
-    for (const [id, key] of Object.entries(CHK)) $(id).addEventListener("change", (e) => { P[key] = e.target.checked; update(); });
-    $("pReset").addEventListener("click", () => { const keep = { off: P.off, show: P.show, view: P.view }; P = Object.assign(defaults(), keep); update(); });
-    const toggle = (tr) => { openRow = openRow === tr.dataset.t ? null : tr.dataset.t; renderScreener(); const again = $("picks").querySelector(`tr.row[data-t="${CSS.escape(tr.dataset.t)}"]`); if (again) again.focus({ preventScroll: true }); };
-    $("picks").addEventListener("click", (e) => { const tr = e.target.closest("tr.row"); if (tr) toggle(tr); });
-    $("picks").addEventListener("keydown", (e) => { const tr = e.target.closest("tr.row"); if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(tr); } });
+
+    $("chartClose").addEventListener("click", closeChartModal);
+    $("chartBackdrop").addEventListener("click", closeChartModal);
+    window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("chartModal").hidden) closeChartModal(); });
     ["pfSelect", "pfSelect2"].forEach((id) => $(id).addEventListener("change", (e) => { pfId = e.target.value; renderPortfolio(); }));
   }
 
@@ -587,7 +671,7 @@
   Promise.all([get("data/latest.json"), get("data/portfolio.json").catch(() => null)]).then(([d, pf]) => {
     DATA = d; PF = pf; P = load(); check = selfCheck();
     pfId = PF && PF.portfolios && PF.portfolios.length ? PF.portfolios[0].id : null;
-    wire(); renderHeader(); renderStyles(); renderControls(); renderScreener(); renderPortfolio(); renderAbout();
+    wire(); renderHeader(); renderControls(); renderScreener(); renderPortfolio(); renderAbout();
     showTab(location.hash.slice(1) || "screener", false);
     window.__cc = { DATA, PF, check, compute, params: () => P };
   }).catch((err) => {
