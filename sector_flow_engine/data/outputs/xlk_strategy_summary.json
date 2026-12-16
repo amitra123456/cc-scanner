@@ -1,0 +1,29 @@
+{
+  "as_of_date": "2026-12-10",
+  "defensive_asset": "XLP",
+  "current_state": "DEFENSIVE_XLP",
+  "xlk_close": 154.2,
+  "xlk_ema20": 163.01,
+  "xlk_sma200": 172.34,
+  "xlk_flow20": -18.28,
+  "xlk_flow60": -8.61,
+  "xlk_m9": -0.077,
+  "reentry_trigger": "Close > $172.34 (200-SMA) OR (20D Net Flow > 0 AND Close > $163.01 20-EMA)",
+  "round_trip_switches_15y": 14,
+  "strategy": {
+    "cagr_pct": 17.36,
+    "ann_vol_pct": 21.1,
+    "sharpe": 0.73,
+    "sortino": 0.93,
+    "max_drawdown_pct": -31.37,
+    "calmar": 0.55
+  },
+  "xlk_buy_and_hold": {
+    "cagr_pct": 18.38,
+    "ann_vol_pct": 22.69,
+    "sharpe": 0.72,
+    "sortino": 0.93,
+    "max_drawdown_pct": -33.56,
+    "calmar": 0.55
+  }
+}

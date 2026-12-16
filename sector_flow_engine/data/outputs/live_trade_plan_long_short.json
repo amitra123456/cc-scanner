@@ -1,0 +1,55 @@
+{
+  "as_of_date": "2026-12-10",
+  "mode": "long_short",
+  "capital_usd": 100000.0,
+  "macro_regime": "RISK_OFF",
+  "spy_close": 703.5,
+  "spy_sma200": 733.13,
+  "gross_exposure_pct": 53.33,
+  "net_exposure_pct": 13.33,
+  "cash_reserve_pct": 66.67,
+  "orders": [
+    {
+      "etf": "XLP",
+      "sector_name": "Consumer Staples",
+      "side": "BUY (LONG)",
+      "target_weight_pct": 19.3,
+      "notional_usd": 19303.84,
+      "shares": 214,
+      "ref_close": 89.91,
+      "sma_200": 84.58,
+      "atr_14": 1.44,
+      "stop_loss": 86.32,
+      "ann_vol_20d_pct": 15.6,
+      "m9_score": 0.542
+    },
+    {
+      "etf": "XLV",
+      "sector_name": "Healthcare & Life Sci",
+      "side": "BUY (LONG)",
+      "target_weight_pct": 14.03,
+      "notional_usd": 14029.49,
+      "shares": 78,
+      "ref_close": 179.64,
+      "sma_200": 161.84,
+      "atr_14": 3.3,
+      "stop_loss": 171.39,
+      "ann_vol_20d_pct": 21.5,
+      "m9_score": 0.237
+    },
+    {
+      "etf": "SMH",
+      "sector_name": "Semiconductors",
+      "side": "SELL SHORT",
+      "target_weight_pct": -20.0,
+      "notional_usd": 20000.0,
+      "shares": 48,
+      "ref_close": 413.49,
+      "sma_200": 527.08,
+      "atr_14": 28.32,
+      "stop_loss": 484.28,
+      "ann_vol_20d_pct": 86.2,
+      "m9_score": -0.202
+    }
+  ]
+}

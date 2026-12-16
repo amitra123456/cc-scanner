@@ -1,6 +1,11 @@
 data/
 !docs/data/
+!sector_flow_engine/data/
+!sector_flow_engine/data/cache/
+!sector_flow_engine/data/outputs/
 *.parquet
+!sector_flow_engine/data/cache/sector_m9_historical_trends.parquet
+!sector_flow_engine/data/cache/signal_history_ledger.parquet
 *.pkl
 *.xls
 *.xlsx

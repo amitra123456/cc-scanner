@@ -1,0 +1,17 @@
+{
+  "last_run_et": "2026-12-11 12:05:05 ET",
+  "daily_sync": {
+    "mode": "CACHE_HIT_ZERO_NETWORK",
+    "rows_added": 0,
+    "high_watermark": "2026-12-10",
+    "elapsed_sec": 0.21
+  },
+  "screener": {
+    "as_of_date": "2026-12-10",
+    "pre_move_count": 93,
+    "options_sync": {
+      "mode": "SKIPPED"
+    }
+  },
+  "total_elapsed_sec": 13.81
+}

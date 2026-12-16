@@ -1,0 +1,240 @@
+{
+  "long_only": {
+    "mode": "long_only",
+    "start_date": "2011-01-13",
+    "end_date": "2026-12-10",
+    "trading_days": 4001,
+    "strategy": {
+      "total_return_pct": 346.61,
+      "cagr_pct": 9.88,
+      "ann_vol_pct": 12.38,
+      "sharpe": 0.64,
+      "sortino": 0.83,
+      "max_drawdown_pct": -17.69,
+      "calmar": 0.56,
+      "daily_win_rate_pct": 52.1
+    },
+    "spy_benchmark": {
+      "total_return_pct": 621.97,
+      "cagr_pct": 13.26,
+      "ann_vol_pct": 17.09,
+      "sharpe": 0.66,
+      "sortino": 0.81,
+      "max_drawdown_pct": -33.72,
+      "calmar": 0.39,
+      "daily_win_rate_pct": 55.0
+    },
+    "annualized_turnover_x": 16.96,
+    "avg_gross_exposure_pct": 81.8,
+    "pct_time_risk_on": 84.7,
+    "subperiods": {
+      "2011-2015": {
+        "strategy": {
+          "total_return_pct": 36.18,
+          "cagr_pct": 6.42,
+          "ann_vol_pct": 11.81,
+          "sharpe": 0.37,
+          "sortino": 0.5,
+          "max_drawdown_pct": -17.69,
+          "calmar": 0.36,
+          "daily_win_rate_pct": 50.5
+        },
+        "spy": {
+          "total_return_pct": 75.95,
+          "cagr_pct": 12.07,
+          "ann_vol_pct": 15.38,
+          "sharpe": 0.65,
+          "sortino": 0.84,
+          "max_drawdown_pct": -18.61,
+          "calmar": 0.65,
+          "daily_win_rate_pct": 54.8
+        }
+      },
+      "2016-2020": {
+        "strategy": {
+          "total_return_pct": 43.2,
+          "cagr_pct": 7.45,
+          "ann_vol_pct": 12.76,
+          "sharpe": 0.43,
+          "sortino": 0.49,
+          "max_drawdown_pct": -16.31,
+          "calmar": 0.46,
+          "daily_win_rate_pct": 53.6
+        },
+        "spy": {
+          "total_return_pct": 101.99,
+          "cagr_pct": 15.11,
+          "ann_vol_pct": 18.87,
+          "sharpe": 0.69,
+          "sortino": 0.76,
+          "max_drawdown_pct": -33.72,
+          "calmar": 0.45,
+          "daily_win_rate_pct": 56.3
+        }
+      },
+      "2021-2026": {
+        "strategy": {
+          "total_return_pct": 129.02,
+          "cagr_pct": 15.02,
+          "ann_vol_pct": 12.52,
+          "sharpe": 1.04,
+          "sortino": 1.51,
+          "max_drawdown_pct": -12.48,
+          "calmar": 1.2,
+          "daily_win_rate_pct": 52.3
+        },
+        "spy": {
+          "total_return_pct": 103.15,
+          "cagr_pct": 12.72,
+          "ann_vol_pct": 16.89,
+          "sharpe": 0.63,
+          "sortino": 0.87,
+          "max_drawdown_pct": -24.5,
+          "calmar": 0.52,
+          "daily_win_rate_pct": 54.0
+        }
+      },
+      "2022_Bear": {
+        "strategy": {
+          "total_return_pct": -7.9,
+          "cagr_pct": -7.93,
+          "ann_vol_pct": 7.72,
+          "sharpe": -1.29,
+          "sortino": -1.48,
+          "max_drawdown_pct": -8.74,
+          "calmar": -0.91,
+          "daily_win_rate_pct": 39.0
+        },
+        "spy": {
+          "total_return_pct": -18.18,
+          "cagr_pct": -18.24,
+          "ann_vol_pct": 24.24,
+          "sharpe": -0.83,
+          "sortino": -1.34,
+          "max_drawdown_pct": -24.5,
+          "calmar": -0.74,
+          "daily_win_rate_pct": 43.4
+        }
+      }
+    }
+  },
+  "long_short": {
+    "mode": "long_short",
+    "start_date": "2011-01-13",
+    "end_date": "2026-12-10",
+    "trading_days": 4001,
+    "strategy": {
+      "total_return_pct": 264.83,
+      "cagr_pct": 8.49,
+      "ann_vol_pct": 12.51,
+      "sharpe": 0.52,
+      "sortino": 0.69,
+      "max_drawdown_pct": -24.41,
+      "calmar": 0.35,
+      "daily_win_rate_pct": 53.1
+    },
+    "spy_benchmark": {
+      "total_return_pct": 621.97,
+      "cagr_pct": 13.26,
+      "ann_vol_pct": 17.09,
+      "sharpe": 0.66,
+      "sortino": 0.81,
+      "max_drawdown_pct": -33.72,
+      "calmar": 0.39,
+      "daily_win_rate_pct": 55.0
+    },
+    "annualized_turnover_x": 18.32,
+    "avg_gross_exposure_pct": 86.6,
+    "pct_time_risk_on": 84.7,
+    "subperiods": {
+      "2011-2015": {
+        "strategy": {
+          "total_return_pct": 25.36,
+          "cagr_pct": 4.66,
+          "ann_vol_pct": 12.13,
+          "sharpe": 0.22,
+          "sortino": 0.3,
+          "max_drawdown_pct": -21.32,
+          "calmar": 0.22,
+          "daily_win_rate_pct": 52.6
+        },
+        "spy": {
+          "total_return_pct": 75.95,
+          "cagr_pct": 12.07,
+          "ann_vol_pct": 15.38,
+          "sharpe": 0.65,
+          "sortino": 0.84,
+          "max_drawdown_pct": -18.61,
+          "calmar": 0.65,
+          "daily_win_rate_pct": 54.8
+        }
+      },
+      "2016-2020": {
+        "strategy": {
+          "total_return_pct": 26.15,
+          "cagr_pct": 4.76,
+          "ann_vol_pct": 12.94,
+          "sharpe": 0.21,
+          "sortino": 0.25,
+          "max_drawdown_pct": -24.41,
+          "calmar": 0.2,
+          "daily_win_rate_pct": 53.7
+        },
+        "spy": {
+          "total_return_pct": 101.99,
+          "cagr_pct": 15.11,
+          "ann_vol_pct": 18.87,
+          "sharpe": 0.69,
+          "sortino": 0.76,
+          "max_drawdown_pct": -33.72,
+          "calmar": 0.45,
+          "daily_win_rate_pct": 56.3
+        }
+      },
+      "2021-2026": {
+        "strategy": {
+          "total_return_pct": 130.7,
+          "cagr_pct": 15.16,
+          "ann_vol_pct": 12.46,
+          "sharpe": 1.06,
+          "sortino": 1.58,
+          "max_drawdown_pct": -11.66,
+          "calmar": 1.3,
+          "daily_win_rate_pct": 53.0
+        },
+        "spy": {
+          "total_return_pct": 103.15,
+          "cagr_pct": 12.72,
+          "ann_vol_pct": 16.89,
+          "sharpe": 0.63,
+          "sortino": 0.87,
+          "max_drawdown_pct": -24.5,
+          "calmar": 0.52,
+          "daily_win_rate_pct": 54.0
+        }
+      },
+      "2022_Bear": {
+        "strategy": {
+          "total_return_pct": -7.09,
+          "cagr_pct": -7.12,
+          "ann_vol_pct": 8.56,
+          "sharpe": -1.07,
+          "sortino": -1.46,
+          "max_drawdown_pct": -7.92,
+          "calmar": -0.9,
+          "daily_win_rate_pct": 46.2
+        },
+        "spy": {
+          "total_return_pct": -18.18,
+          "cagr_pct": -18.24,
+          "ann_vol_pct": 24.24,
+          "sharpe": -0.83,
+          "sortino": -1.34,
+          "max_drawdown_pct": -24.5,
+          "calmar": -0.74,
+          "daily_win_rate_pct": 43.4
+        }
+      }
+    }
+  }
+}
