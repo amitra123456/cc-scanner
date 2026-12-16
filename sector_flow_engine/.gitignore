@@ -1,0 +1,18 @@
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Large regenerable raw OHLCV cache (39 MB; recreated automatically by scripts/run_refresh.py)
+data/cache/daily_ohlcv.parquet
+logs/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
