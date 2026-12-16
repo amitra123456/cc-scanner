@@ -154,6 +154,13 @@ def compute_sector_net_flow_trends(raw_daily: pd.DataFrame) -> pd.DataFrame:
         sma50 = float(sdf["Close"].iloc[-50:].mean())
         sma200 = float(sdf["Close"].iloc[-200:].mean())
 
+        vol = sdf["Volume"].astype(float)
+        vol5 = float(vol.iloc[-5:].mean())
+        vol60 = float(vol.iloc[-60:].mean())
+        rvol5 = vol5 / vol60 if vol60 > 0 else 1.0
+        up_dn_20 = float(feat["up_dn_vol_ratio_20"].iloc[-1]) if pd.notna(feat["up_dn_vol_ratio_20"].iloc[-1]) else 0.0
+        obv_20 = float(feat["obv_norm_20"].iloc[-1]) if pd.notna(feat["obv_norm_20"].iloc[-1]) else 0.0
+
         if ret20 >= 0 and f20 >= 0:
             regime = "Leading Accumulator"
         elif ret20 < 0 and f20 >= 0:
@@ -169,6 +176,9 @@ def compute_sector_net_flow_trends(raw_daily: pd.DataFrame) -> pd.DataFrame:
             "Latest Close": round(c, 2),
             "5D Return %": round(ret5, 2),
             "20D Return %": round(ret20, 2),
+            "RVOL 5D": round(rvol5, 2),
+            "Up/Dn Vol 20D": round(up_dn_20, 2),
+            "OBV 20D": round(obv_20, 3),
             "Net Flow 5D": round(f5, 2),
             "Net Flow 20D": round(f20, 2),
             "Net Flow 60D": round(f60, 2),
@@ -180,4 +190,27 @@ def compute_sector_net_flow_trends(raw_daily: pd.DataFrame) -> pd.DataFrame:
             "50/200 Golden Cross": bool(sma50 > sma200),
         })
 
-    return pd.DataFrame(records)
+    res_df = pd.DataFrame(records)
+    if not res_df.empty:
+        # Cross-sectional 20D Flow-vs-Price Divergence Score across the 11 SPDR sectors in [-1.0, +1.0]
+        # Positive = Institutional Flow ranks ahead of Price (Bullish Divergence / Stealth Accumulation)
+        # Negative = Price ranks ahead of Institutional Flow (Bearish Divergence / Distribution into Strength)
+        sec_mask = res_df["ETF"].isin(SECTOR_ETFS)
+        if sec_mask.sum() >= 2:
+            flow_rk = res_df.loc[sec_mask, "Net Flow 20D"].rank(pct=True)
+            ret_rk = res_df.loc[sec_mask, "20D Return %"].rank(pct=True)
+            div_score = (flow_rk - ret_rk).round(3)
+            res_df.loc[sec_mask, "Divergence Score 20D"] = div_score
+            res_df.loc[~sec_mask, "Divergence Score 20D"] = 0.0
+        else:
+            res_df["Divergence Score 20D"] = 0.0
+
+        def _div_label(val: float) -> str:
+            if val >= 0.25:
+                return "Bullish Divergence"
+            if val <= -0.25:
+                return "Bearish Divergence"
+            return "Aligned"
+
+        res_df["Divergence Signal"] = res_df["Divergence Score 20D"].apply(_div_label)
+    return res_df

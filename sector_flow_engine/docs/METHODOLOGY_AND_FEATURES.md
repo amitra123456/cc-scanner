@@ -117,3 +117,14 @@ Only stocks coiled near their base enter the live screener:
 | `stock_screener_latest.json` | Stage-1A Top 10 Accumulation & Stage-1B Top 10 Liquidation candidates |
 | `top3_vs_bottom3_sectors_1y.png` | 1-year M9 institutional flow & cumulative return comparison of Top 3 vs. Bottom 3 sectors |
 | `<etf>_price_and_flow_1y.png` | 3-panel 1-year price, 20D net/relative flow, and M9 rotation chart for any sector ETF |
+
+## Sector Volume & Divergence Scores
+Both `sector_net_flow_trends.csv` and `sector_m9_scorecard.json` expose explicit causal volume and flow-vs-price divergence metrics:
+- **`RVOL 5D` (`rvol_5d`)**: 5-day average volume divided by 60-day average volume (`> 1.0x` = elevated sector participation).
+- **`Up/Dn Vol 20D`**: Log ratio of 20-day up-day volume to down-day volume (positive = accumulation volume; negative = distribution volume).
+- **`OBV 20D`**: 20-day normalized On-Balance Volume delta (`[-1, +1]`).
+- **`Divergence Score 20D`** (in `sector_net_flow_trends.csv`): Cross-sectional percentile rank of `Net Flow 20D` minus percentile rank of `20D Return %` across the 11 SPDR sectors (`[-1.0, +1.0]`):
+  - **`>= +0.25` (`Bullish Divergence`)**: Institutional flow outranks price return (stealth accumulation / dip-buying).
+  - **`<= -0.25` (`Bearish Divergence`)**: Price return outranks institutional flow (distribution into strength).
+  - **`(-0.25, +0.25)` (`Aligned`)**: Price and institutional flow agree.
+- **`divergence_score_21d`** (in `sector_m9_historical_trends.parquet` & `sector_m9_scorecard.json`): Causal cross-sectional percentile rank of M9 Flow+Volume (`0.55 * Pillar A + 0.45 * Pillar B`) minus percentile rank of 21-day sector return (`[-1.0, +1.0]`), with exact historical/live parity.

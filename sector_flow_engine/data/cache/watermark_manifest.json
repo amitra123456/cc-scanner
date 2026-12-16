@@ -1,17 +1,21 @@
 {
-  "last_run_et": "2026-12-11 12:05:05 ET",
+  "last_run_et": "2026-12-16 13:26:13 ET",
   "daily_sync": {
-    "mode": "CACHE_HIT_ZERO_NETWORK",
-    "rows_added": 0,
-    "high_watermark": "2026-12-10",
-    "elapsed_sec": 0.21
+    "mode": "DELTA_APPEND",
+    "rows_added": 3,
+    "stripped_intraday": 0,
+    "high_watermark": "2026-12-15",
+    "elapsed_sec": 6.74
   },
   "screener": {
-    "as_of_date": "2026-12-10",
-    "pre_move_count": 93,
+    "as_of_date": "2026-12-15",
+    "pre_move_count": 49,
     "options_sync": {
-      "mode": "SKIPPED"
+      "mode": "DELTA_FETCH",
+      "queried": 49,
+      "cached": 0,
+      "elapsed_sec": 2.49
     }
   },
-  "total_elapsed_sec": 13.81
+  "total_elapsed_sec": 14.83
 }

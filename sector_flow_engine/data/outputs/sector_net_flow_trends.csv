@@ -1,14 +1,14 @@
-ETF,Sector Name,Latest Close,5D Return %,20D Return %,Net Flow 5D,Net Flow 20D,Net Flow 60D,Rel Flow 5D,Rel Flow 20D,Rel Flow 60D,Regime,Above 200-SMA,50/200 Golden Cross
-SMH,Semiconductors,413.49,-11.87,-18.44,-5.14,-22.55,-28.28,-0.99,-3.12,4.67,Confirmed Outflow / Lagging,False,False
-XLK,Information Technology,154.2,-7.71,-11.56,-3.3,-18.28,-8.61,0.84,1.15,24.35,Confirmed Outflow / Lagging,False,True
-XLF,Financials & Banks,54.67,-3.41,-6.75,-3.08,-3.83,-22.65,1.06,15.6,10.31,Confirmed Outflow / Lagging,True,True
-XLV,Healthcare & Life Sci,179.64,-1.58,-4.93,-3.49,-7.72,-7.24,0.65,11.7,25.72,Confirmed Outflow / Lagging,True,True
-XLI,Industrials & Aerospace,162.46,-5.71,-4.98,-0.53,-4.06,-7.35,3.61,15.36,25.61,Confirmed Outflow / Lagging,False,False
-XLY,Consumer Discretionary,114.36,-5.31,-5.48,-1.16,-1.13,-17.99,2.98,18.29,14.97,Confirmed Outflow / Lagging,False,True
-XLC,Communication Services,109.53,0.83,0.86,0.71,-2.79,-31.05,4.85,16.63,1.91,Distribution into Strength,False,False
-XLE,Energy & Midstream,61.79,-1.66,-2.49,-2.18,-12.06,14.26,1.97,7.36,47.22,Confirmed Outflow / Lagging,True,True
-XLP,Consumer Staples,89.91,-1.95,-1.68,1.85,8.92,15.19,5.99,28.34,48.15,Stealth Accumulation (Dip),True,True
-XLU,Utilities & Power,42.88,-3.96,-2.15,2.02,11.6,15.19,6.16,31.02,48.15,Stealth Accumulation (Dip),False,False
-XLB,Materials & Mining,49.75,-4.69,-6.17,-1.87,2.63,3.31,2.27,22.05,36.26,Stealth Accumulation (Dip),False,True
-QQQ,Nasdaq 100,632.6,-5.89,-8.37,-2.74,-15.74,-12.0,1.41,3.68,20.96,Confirmed Outflow / Lagging,False,True
-SPY,S&P 500,703.5,-4.83,-7.41,-4.14,-19.42,-32.96,0.0,0.0,0.0,Confirmed Outflow / Lagging,False,True
+ETF,Sector Name,Latest Close,5D Return %,20D Return %,RVOL 5D,Up/Dn Vol 20D,OBV 20D,Net Flow 5D,Net Flow 20D,Net Flow 60D,Rel Flow 5D,Rel Flow 20D,Rel Flow 60D,Regime,Above 200-SMA,50/200 Golden Cross,Divergence Score 20D,Divergence Signal
+SMH,Semiconductors,409.58,-3.15,-11.33,0.96,-0.66,-0.32,-4.78,-22.31,-32.43,-0.29,-1.83,2.51,Confirmed Outflow / Lagging,False,False,0.0,Aligned
+XLK,Information Technology,152.0,-4.73,-7.74,1.09,-0.48,-0.237,-3.16,-17.72,-12.48,1.33,2.77,22.46,Confirmed Outflow / Lagging,False,True,-0.182,Aligned
+XLF,Financials & Banks,52.81,-6.32,-9.23,1.35,-1.11,-0.503,-6.03,-10.0,-24.22,-1.54,10.49,10.72,Confirmed Outflow / Lagging,False,True,0.182,Aligned
+XLV,Healthcare & Life Sci,175.89,-4.98,-6.38,1.06,-1.28,-0.564,-6.07,-13.1,-9.83,-1.58,7.39,25.1,Confirmed Outflow / Lagging,True,True,-0.182,Aligned
+XLI,Industrials & Aerospace,159.19,-4.55,-3.91,1.17,-0.3,-0.151,-1.34,-5.35,-5.58,3.15,15.14,29.35,Confirmed Outflow / Lagging,False,False,-0.273,Bearish Divergence
+XLY,Consumer Discretionary,113.66,-3.01,-3.8,0.88,-0.4,-0.196,-1.7,-2.45,-14.76,2.79,18.04,20.17,Confirmed Outflow / Lagging,False,True,-0.182,Aligned
+XLC,Communication Services,108.01,-3.36,1.11,0.97,0.04,0.02,-0.05,-1.08,-29.42,4.44,19.4,5.51,Distribution into Strength,False,False,-0.182,Aligned
+XLE,Energy & Midstream,56.96,-9.1,-10.57,1.2,-0.64,-0.311,-5.6,-17.0,9.14,-1.11,3.48,44.07,Confirmed Outflow / Lagging,False,True,0.091,Aligned
+XLP,Consumer Staples,87.9,-4.44,-5.08,0.99,-0.55,-0.27,-0.48,5.93,17.15,4.0,26.41,52.09,Stealth Accumulation (Dip),True,True,0.273,Bullish Divergence
+XLU,Utilities & Power,41.89,-4.19,-5.05,0.93,-0.18,-0.086,0.02,8.54,16.0,4.51,29.03,50.94,Stealth Accumulation (Dip),False,False,0.273,Bullish Divergence
+XLB,Materials & Mining,48.0,-6.12,-6.74,1.15,-0.49,-0.239,-3.28,-3.33,4.52,1.2,17.16,39.45,Confirmed Outflow / Lagging,False,True,0.182,Aligned
+QQQ,Nasdaq 100,626.53,-3.57,-5.32,1.02,-0.43,-0.21,-2.54,-14.93,-14.83,1.95,5.55,20.11,Confirmed Outflow / Lagging,False,False,0.0,Aligned
+SPY,S&P 500,688.57,-4.94,-6.94,1.21,-0.69,-0.331,-4.49,-20.49,-34.93,0.0,0.0,0.0,Confirmed Outflow / Lagging,False,True,0.0,Aligned

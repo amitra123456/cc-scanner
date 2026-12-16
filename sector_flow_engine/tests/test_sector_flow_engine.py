@@ -106,6 +106,23 @@ def test_sector_net_flow_trends_baseline():
     assert spy_row["Rel Flow 5D"] == 0.0
     assert spy_row["Rel Flow 20D"] == 0.0
     assert spy_row["Rel Flow 60D"] == 0.0
+    sec_rows = df[df["ETF"].isin(SECTOR_ETFS)]
+    assert (sec_rows["RVOL 5D"] > 0).all()
+    assert sec_rows["Divergence Score 20D"].between(-1.0, 1.0).all()
+    assert set(sec_rows["Divergence Signal"]).issubset({"Bullish Divergence", "Bearish Divergence", "Aligned"})
+
+
+def test_m9_volume_and_divergence_parity():
+    raw = _make_synthetic_ohlcv(n_days=320, seed=17)
+    panel, _, scorecard = compute_unified_m9_sector_panel(raw)
+    assert "rvol5" in panel.columns and "divergence_score_21d" in panel.columns
+    assert panel["divergence_score_21d"].between(-1.0, 1.0).all()
+    latest_dt = panel["date"].max()
+    hist_div = panel[panel["date"] == latest_dt].set_index("sector_etf")["divergence_score_21d"].to_dict()
+    for row in scorecard:
+        assert row["rvol_5d"] > 0
+        assert abs(row["divergence_score_21d"] - round(hist_div[row["sector_etf"]], 3)) < 1e-9
+        assert row["divergence_signal"] in ("Bullish Divergence", "Bearish Divergence", "Aligned")
 
 
 def test_trading_system_backtest_and_costs():

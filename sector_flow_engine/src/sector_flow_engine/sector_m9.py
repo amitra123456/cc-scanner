@@ -127,6 +127,7 @@ def compute_unified_m9_sector_panel(
         sma50 = c.rolling(50).mean()
         sma200 = c.rolling(200).mean()
         stg2 = (sma50 - sma200) / (sma200 + 1e-9)
+        rvol5 = v.rolling(5).mean() / (v.rolling(60).mean() + 1e-9)
 
         sec_frames.append(pd.DataFrame({
             "date": df.index,
@@ -134,6 +135,7 @@ def compute_unified_m9_sector_panel(
             "sector_name": SECTOR_META.get(sec, {}).get("name", sec),
             "close": c,
             "ret21": ret21,
+            "rvol5": rvol5,
             "rth21": rth21, "rth63": rth63, "rth126": rth126,
             "vcp21": vcp21, "vcp63": vcp63, "vcp126": vcp126,
             "up63": up63, "up126": up126, "rs252": rs252, "stg2": stg2,
@@ -160,9 +162,19 @@ def compute_unified_m9_sector_panel(
         + 0.20 * sec_panel["pillar_d_breadth"]
     ).clip(-0.98, 0.98)
 
+    # Causal Flow-vs-Price Divergence Score in [-1.0, +1.0]:
+    # Positive = Flow/Volume (Pillars A+B) outranks 21d Price Return (Bullish Divergence)
+    # Negative = 21d Price Return outranks Flow/Volume (Bearish Divergence)
+    sec_panel["_flow_ab"] = 0.55 * sec_panel["pillar_a_rth_flow"] + 0.45 * sec_panel["pillar_b_vcp_vol"]
+    sec_panel["divergence_score_21d"] = (
+        sec_panel.groupby("date")["_flow_ab"].rank(pct=True)
+        - sec_panel.groupby("date")["ret21"].rank(pct=True)
+    ).round(4)
+
     out_cols = [
         "date", "sector_etf", "sector_name", "close", "m9_sector_score",
         "pillar_a_rth_flow", "pillar_b_vcp_vol", "pillar_c_rs_vs_spy", "pillar_d_breadth",
+        "rvol5", "divergence_score_21d",
     ]
     if save_parquet_path is not None:
         save_parquet_path.parent.mkdir(parents=True, exist_ok=True)
@@ -187,6 +199,12 @@ def compute_unified_m9_sector_panel(
             "pillar_b_vcp_vol": round(float(r["pillar_b_vcp_vol"]), 3),
             "pillar_c_rs_vs_spy": round(float(r["pillar_c_rs_vs_spy"]), 3),
             "pillar_d_breadth": round(float(r["pillar_d_breadth"]), 3),
+            "rvol_5d": round(float(r["rvol5"]), 2),
+            "divergence_score_21d": round(float(r["divergence_score_21d"]), 3),
+            "divergence_signal": (
+                "Bullish Divergence" if float(r["divergence_score_21d"]) >= 0.25
+                else ("Bearish Divergence" if float(r["divergence_score_21d"]) <= -0.25 else "Aligned")
+            ),
             "sec_ret21_pct": round(float(r["ret21"] * 100.0), 2),
             "sec_breadth_inflow_pct": round(float(r["br_inf"] * 100.0), 1),
             "sec_breadth_sma200_pct": round(float(r["br_sma"] * 100.0), 1),
